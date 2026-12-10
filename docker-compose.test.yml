@@ -14,6 +14,11 @@ services:
     volumes:
       - ./infra/mosquitto-extras-test:/mosquitto/config-extras:ro
 
+  rabbitmq:
+    ports:
+      # Loopback AMQP for host-side integration tests — TEST PROFILE ONLY.
+      - "127.0.0.1:5672:5672"
+
   backend:
     environment:
       # v4 T4: rate-limit envs pass through so a test run can shrink the
@@ -39,6 +44,8 @@ services:
       # Broker-side changes can't NOTIFY — the 60 s prod cadence would outrun
       # test timeouts; 5 s keeps orphan/missing-client sweeps observable.
       DYNSEC_RECONCILE_S: "${DYNSEC_RECONCILE_S:-5}"
+      # Overridable to "" in tests that exercise broker disabled mode.
+      RABBITMQ_URL: "${RABBITMQ_URL:-amqp://wds:wds-dev-pass@rabbitmq:5672/}"
     secrets:
       - tester_pw
 

@@ -18,3 +18,5 @@ psycopg[binary]==3.3.6
 onnx==1.17.0
 # plant-model object storage (Garage, S3 API); imported only when PLANT_S3_ENDPOINT is set
 boto3==1.35.99
+# enterprise async messaging backbone (RabbitMQ); imported lazily when RABBITMQ_URL is set
+aio-pika==9.5.5

@@ -47,6 +47,20 @@ services:
     ports: !override
       - "8883:8883"
 
+  rabbitmq:
+    # Management UI is never exposed in prod; password comes from a mounted
+    # secret file so it never appears in `docker inspect`.
+    ports: !reset []
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        export RABBITMQ_DEFAULT_PASS="$$(cat /run/secrets/rabbitmq_pw)"
+        exec docker-entrypoint.sh rabbitmq-server
+    environment:
+      RABBITMQ_DEFAULT_PASS: ""
+    secrets:
+      - rabbitmq_pw
+
   backend:
     ports: !reset []
     environment:
@@ -65,10 +79,14 @@ services:
       PLANT_S3_REGION: "${PLANT_S3_REGION:-garage}"
       PLANT_S3_KEY_ID_FILE: /run/secrets/plant_s3_key_id
       PLANT_S3_SECRET_FILE: /run/secrets/plant_s3_secret
+      # Password-less AMQP URL; password is read from /run/secrets/rabbitmq_pw.
+      RABBITMQ_URL: "amqp://${RABBITMQ_USER:-wds}@rabbitmq:5672/"
+      RABBITMQ_PASSWORD_FILE: /run/secrets/rabbitmq_pw
     secrets:
       - google_client_secret
       - plant_s3_key_id
       - plant_s3_secret
+      - rabbitmq_pw
 
   web:
     ports: !reset []
@@ -145,3 +163,5 @@ secrets:
   # empty file = Google sign-in off (gen-secrets.sh writes it)
   google_client_secret:
     file: ${SECRETS_DIR:-./infra/secrets}/google_client_secret
+  rabbitmq_pw:
+    file: ${SECRETS_DIR:-./infra/secrets}/rabbitmq_pw
