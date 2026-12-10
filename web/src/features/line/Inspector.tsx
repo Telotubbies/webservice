@@ -53,10 +53,10 @@ function Controls() {
   return (
     <div className="flex flex-col gap-3">
       <div className="flex gap-3">
-        <button className="btn min-h-12 flex-1 justify-center" onClick={() => setPending({ tag: T.running, value: true, kind: 'start' })}>
+        <button type="button" className="btn min-h-12 flex-1 justify-center" onClick={() => setPending({ tag: T.running, value: true, kind: 'start' })}>
           <DdIcon name="play" size={14} /> {t('control.start')}
         </button>
-        <button className="btn btn-danger min-h-12 flex-1 justify-center" onClick={() => setPending({ tag: T.running, value: false, kind: 'stop' })}>
+        <button type="button" className="btn btn-danger min-h-12 flex-1 justify-center" onClick={() => setPending({ tag: T.running, value: false, kind: 'stop' })}>
           <DdIcon name="stop" size={14} /> {t('control.stop')}
         </button>
       </div>
@@ -129,7 +129,7 @@ export function Inspector({ id, row, onSelect }: { id: string; row: EquipmentRow
             <a
               href="#inspector-alarms"
               aria-label={`${t('line.alarmsHere')}: ${alarms.length}`}
-              className="inline-flex h-6 items-center gap-1 rounded-[3px] bg-[var(--color-danger-soft)] px-2 text-[11px] font-semibold tabular-nums text-[var(--color-danger)] hover:underline focus-visible:outline-2 focus-visible:outline-blue"
+              className="inline-flex h-6 items-center gap-1 rounded-[3px] bg-[var(--color-danger-soft)] px-2 text-[11px] font-semibold tabular-nums text-[var(--color-danger)] hover:underline focus-visible:outline-2 focus-visible:outline-blue max-md:min-h-11 max-md:px-3"
             >
               <span aria-hidden>▲</span> {alarms.length}
             </a>
@@ -210,7 +210,7 @@ export function Inspector({ id, row, onSelect }: { id: string; row: EquipmentRow
           <ul className="flex flex-col gap-1.5">
             {alarms.map((a) => (
               <li key={a.id}>
-                <Link to={`/alarms?alarm=${encodeURIComponent(String(a.id))}`} className="flex flex-wrap items-center gap-2 rounded border border-line px-2 py-1.5 text-[13px] hover:border-line-hard focus-visible:outline-2 focus-visible:outline-blue">
+                <Link to={`/alarms?alarm=${encodeURIComponent(String(a.id))}`} className="flex flex-wrap items-center gap-2 rounded border border-line px-2 py-1.5 text-[13px] hover:border-line-hard focus-visible:outline-2 focus-visible:outline-blue max-md:min-h-11">
                   <SeverityBadge severity={a.severity} />
                   <span className="min-w-0 flex-1 truncate font-medium">{a.rule}</span>
                   <AlarmStateBadge state={a.state} ackedBy={a.acked_by} />
