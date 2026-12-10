@@ -1,0 +1,70 @@
+"""Backend process runtime: role resolution, state, MQTT ingest, and lifecycle."""
+
+from .ingest import (
+    TelemetryMsg,
+    _handle_cfg,
+    _handle_cmd_resp,
+    _handle_heartbeat,
+    _handle_message,
+    _handle_telemetry,
+    ingest_worker,
+    new_ingest_counters,
+)
+from .lifecycle import boot_runtime, build_lifespan, shutdown_runtime
+from .roles import (
+    ROLE_ENV_VAR,
+    TASK_ROLES,
+    VALID_ROLES,
+    ProcessRole,
+    TaskRole,
+    needs_dynsec,
+    needs_mqtt,
+    resolve_role,
+    role_includes,
+    runs_partitions_on_boot,
+    runs_reconcile_on_boot,
+)
+from .state import START_TIME, JsonFormatter, State, setup_logging
+from .tasks import (
+    TASK_SPECS,
+    TaskSpec,
+    health_watchdog,
+    start_role_tasks,
+    stop_tasks,
+    tasks_for_role,
+)
+
+__all__ = [
+    "JsonFormatter",
+    "ProcessRole",
+    "ROLE_ENV_VAR",
+    "START_TIME",
+    "State",
+    "TASK_ROLES",
+    "TASK_SPECS",
+    "TaskRole",
+    "TaskSpec",
+    "TelemetryMsg",
+    "VALID_ROLES",
+    "_handle_cfg",
+    "_handle_cmd_resp",
+    "_handle_heartbeat",
+    "_handle_message",
+    "_handle_telemetry",
+    "boot_runtime",
+    "build_lifespan",
+    "health_watchdog",
+    "ingest_worker",
+    "needs_dynsec",
+    "needs_mqtt",
+    "new_ingest_counters",
+    "resolve_role",
+    "role_includes",
+    "runs_partitions_on_boot",
+    "runs_reconcile_on_boot",
+    "setup_logging",
+    "shutdown_runtime",
+    "start_role_tasks",
+    "stop_tasks",
+    "tasks_for_role",
+]
