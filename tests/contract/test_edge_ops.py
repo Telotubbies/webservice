@@ -77,6 +77,17 @@ def test_test_source_sim_ok_and_capped():
     assert res["ok"] is True and len(res["sample"]) == 5
 
 
+def test_test_source_sample_max_validation():
+    tags = [{"id": str(i), "path": f"l/d/s{i}", "type": "float",
+             "address": {"behavior": "random_walk", "initial": 1.0}} for i in range(8)]
+    src = {"id": "x", "protocol": "sim", "connection": {}, "tags": tags}
+    assert len(ops.run("test_source", {"source": src, "sample_max": 1})["sample"]) == 1
+    assert len(ops.run("test_source", {"source": src, "sample_max": 8})["sample"]) == 8
+    for bad in (0, -1, 51, True, False, "5", 1.5):
+        with pytest.raises(ops.OpError, match="invalid_sample_max"):
+            ops.run("test_source", {"source": src, "sample_max": bad})
+
+
 def test_test_source_invalid_source_is_not_ok():
     res = ops.run("test_source", {"source": {"protocol": "nope", "tags": []}})
     assert res["ok"] is False and res["detail"].startswith("invalid_source")
