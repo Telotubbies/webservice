@@ -365,6 +365,7 @@ function TimeseriesBody({ w, minutes }: { w: Widget; minutes: number }) {
       <TimeChart
         fill
         compact
+        syncKey="dashboard-charts"
         series={series}
         limits={limits}
         unit={unit}

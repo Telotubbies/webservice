@@ -259,7 +259,7 @@ export function AiLatencyBody({ w, range }: { w: Widget; range: RangeKey }) {
     { key: 'p95', label: 'p95', color: '#6250d6', unit: 'ms', decimals: 0, width: w.lineWidth, pts: pts('lat_p95') },
   ], [q.data, w.lineWidth]); // eslint-disable-line react-hooks/exhaustive-deps
   if (q.data && !q.data.items.length) return <EmptyState title={t('mat.noMetrics')} />;
-  return <TimeChart fill compact series={series} unit="ms" xRange={[from, to]} yMin={0} loading={q.isLoading} error={q.isError} onRetry={() => void q.refetch()} />;
+  return <TimeChart fill compact syncKey="dashboard-charts" series={series} unit="ms" xRange={[from, to]} yMin={0} loading={q.isLoading} error={q.isError} onRetry={() => void q.refetch()} />;
 }
 
 /** aithroughput: inferences and detections per minute over the range. */
@@ -272,5 +272,5 @@ export function AiThroughputBody({ w, range }: { w: Widget; range: RangeKey }) {
     { key: 'det', label: t('mat.detections'), color: '#0b9a9a', unit: '/min', decimals: 0, width: w.lineWidth, pts: pts('det_n', perMin) },
   ], [q.data, w.lineWidth, perMin, t]); // eslint-disable-line react-hooks/exhaustive-deps
   if (q.data && !q.data.items.length) return <EmptyState title={t('mat.noMetrics')} />;
-  return <TimeChart fill compact series={series} unit="/min" xRange={[from, to]} yMin={0} loading={q.isLoading} error={q.isError} onRetry={() => void q.refetch()} />;
+  return <TimeChart fill compact syncKey="dashboard-charts" series={series} unit="/min" xRange={[from, to]} yMin={0} loading={q.isLoading} error={q.isError} onRetry={() => void q.refetch()} />;
 }
