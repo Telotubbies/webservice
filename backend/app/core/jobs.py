@@ -10,8 +10,83 @@ where that is practical.
 from __future__ import annotations
 
 import json
+import logging
 from collections.abc import Sequence
 from datetime import datetime, timezone
+from typing import Any
+
+from .broker import (
+    QUEUE_JOBS_INTEGRATION,
+    QUEUE_JOBS_MODEL_CONVERT,
+    QUEUE_JOBS_NOTIFY,
+    QUEUE_JOBS_WEBHOOK,
+)
+
+log = logging.getLogger("wds.jobs")
+
+KIND_TO_QUEUE: dict[str, str] = {
+    "notify_send": QUEUE_JOBS_NOTIFY,
+    "send_email": QUEUE_JOBS_NOTIFY,
+    "webhook": QUEUE_JOBS_WEBHOOK,
+    "webhook_deliver": QUEUE_JOBS_WEBHOOK,
+    "integration": QUEUE_JOBS_INTEGRATION,
+    "integration_dispatch": QUEUE_JOBS_INTEGRATION,
+    "model_convert": QUEUE_JOBS_MODEL_CONVERT,
+}
+
+
+def queue_for_kind(kind: str) -> str | None:
+    """Return the RabbitMQ quorum queue name for a job kind, or None if unmapped."""
+    if not isinstance(kind, str):
+        return None
+    return KIND_TO_QUEUE.get(kind)
+
+
+async def dispatch_job_hint(
+    broker: Any,
+    job_id: Any,
+    kind: str,
+    *,
+    org_id: Any = None,
+    correlation_id: str | None = None,
+) -> bool:
+    """Publish a lightweight post-commit wake hint to `wds.jobs`.
+
+    Safe no-op when `broker` is None/disabled or `kind` is unmapped. If the
+    broker publish fails transiently, logs a warning and returns False so the
+    committed Postgres `jobs` row is still picked up by DB polling.
+    """
+    if broker is None or not getattr(broker, "enabled", False):
+        return False
+    queue = queue_for_kind(kind)
+    if queue is None:
+        log.warning("unmapped job kind for broker dispatch kind=%s job_id=%s", kind, job_id)
+        return False
+
+    payload: dict[str, Any] = {
+        "job_id": str(job_id),
+        "kind": kind,
+        "org_id": str(org_id) if org_id is not None else None,
+    }
+    try:
+        return bool(
+            await broker.publish_job(
+                queue,
+                payload,
+                org_id=org_id,
+                correlation_id=correlation_id,
+            )
+        )
+    except Exception as exc:  # noqa: BLE001 — Postgres outbox remains durable fallback
+        log.warning(
+            "broker job hint publish failed; falling back to DB polling "
+            "queue=%s kind=%s job_id=%s err=%s",
+            queue,
+            kind,
+            job_id,
+            type(exc).__name__,
+        )
+        return False
 
 
 async def enqueue(conn, kind: str, payload: dict, *, org_id=None,
