@@ -38,7 +38,7 @@ Each backend process creates two asyncpg pools (`app` + `system`). With Postgres
 - Policy is **forward-only** (never run `downgrade` in prod; restore from pre-deploy dump or ship a forward fix).
 - Check current revision and head:
   ```bash
-  docker compose exec -T migrate alembic current
+  docker compose run --rm migrate alembic current
   ```
 - Pre-deploy static contract gate (no live DB required):
   ```bash
@@ -69,7 +69,7 @@ Each backend process creates two asyncpg pools (`app` + `system`). With Postgres
   ```bash
   make backup                                     # writes timestamped .dump
   docker compose stop backend backend-worker backend-scheduler
-  make restore DUMP=/path/to/wds-YYYYMMDDTHHMMSSZ.dump
+  RESTORE_CONFIRM=1 make restore DUMP=/path/to/wds-YYYYMMDDTHHMMSSZ.dump
   docker compose run --rm migrate
   docker compose up -d backend backend-worker backend-scheduler
   ```
