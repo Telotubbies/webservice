@@ -21,12 +21,13 @@
 
 /* Thai: tone marks and stacked vowels lose legibility under 14px, so every
    small utility size inside the console is raised to 14px, lines get room for
-   the marks, and Thai never renders in the monospace stack. */
+   Noto Sans Thai stacked marks, and Thai never renders in the monospace stack. */
+:lang(th) { --leading-body: 1.55; }
 :lang(th) main :is(
   [class*='text-[9px]'], [class*='text-[9.5px]'], [class*='text-[10px]'], [class*='text-[10.5px]'],
   [class*='text-[11px]'], [class*='text-[12px]'], [class*='text-[13px]']
 ):not(:is([class~='h-4'], [class~='h-5'], [class~='h-6'], [class~='h-7'], [class*='overflow-hidden'], .truncate, [class~='h-5'] *, [class~='h-6'] *, [class~='h-7'] *, [class*='overflow-hidden'] *, .truncate *)) { font-size: 14px; }
-:lang(th) main :is(th, td, dd, dt, label, p, li, button, a) { line-height: 1.5; }
+:lang(th) main :is(th, td, dd, dt, label, p, li, button, a) { line-height: 1.55; }
 :lang(th) :is(.overline, .field-label, .btn-sm) { font-size: 14px; }
 :lang(th) :is(.font-mono, .num, code, kbd) { font-family: var(--font-sans); font-variant-numeric: tabular-nums; }
 :lang(th) .overline, :lang(th) .field-label { letter-spacing: 0; text-transform: none; }

@@ -69,6 +69,10 @@
   --color-medium-concrete:  #6d6a64;
   --color-medium-signal:    #5b6573;
 
+  /* ---- typography (self-hosted Google fonts via @fontsource; overrides dd-theme) ---- */
+  --font-sans: "Roboto", "Noto Sans Thai", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "Roboto Mono", "Noto Sans Thai", ui-monospace, Consolas, monospace;
+
   /* ---- type scale additions (10–22 px stay in dd-theme) ---- */
   --text-body:    14px;
   --text-stat:    28px;
