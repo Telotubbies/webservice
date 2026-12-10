@@ -114,6 +114,12 @@ services:
     ports: !reset []
     expose:
       - "80"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1/ || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
     depends_on:
       # sign-in only works once wds-web accepts PUBLIC_URL (and `up --wait`
       # needs a dependent to treat the one-shot's exit 0 as success)
@@ -142,6 +148,9 @@ services:
       keycloak:
         condition: service_healthy
     restart: "no"
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
 
   # The demo line simulator is not part of a customer deployment; start it
   # with `--profile demo` for a sales demo box.
