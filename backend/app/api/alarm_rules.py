@@ -13,6 +13,7 @@ from fastapi.responses import Response
 from pydantic import BaseModel
 from pydantic import Field
 from datetime import datetime
+import math
 from uuid import UUID
 import asyncpg
 from ..deps import (
@@ -65,8 +66,10 @@ def _validate_rule(kind: str, threshold, stale_s, severity: str,
         raise HTTPException(400, "invalid_request: kind")
     if severity not in RULE_SEVERITIES:
         raise HTTPException(400, "invalid_request: severity")
-    if deadband is not None and deadband < 0:
+    if deadband is not None and (not math.isfinite(deadband) or deadband < 0):
         raise HTTPException(400, "invalid_request: deadband")
+    if threshold is not None and not math.isfinite(threshold):
+        raise HTTPException(400, "invalid_request: threshold")
     if kind == "stale":
         if stale_s is None or not (5 <= stale_s <= 86400):
             raise HTTPException(400, "invalid_request: stale rule needs stale_s 5..86400")
@@ -96,7 +99,7 @@ _RULE_COLS = ("id, tag_id, name, kind, threshold, stale_s, deadband,"
               " severity, window_s, enabled, approval")
 
 
-async def _rule_or_404(tc, rule_id: str, site_id: UUID):
+async def _rule_or_404(tc, rule_id: str, site_id: UUID, *, lock: bool = False):
     """Rule resolved inside the path site — a foreign-site rule id is 404,
     never a cross-tenant leak (same oracle rule as _v2_tag_or_404)."""
     try:
@@ -105,10 +108,16 @@ async def _rule_or_404(tc, rule_id: str, site_id: UUID):
         raise HTTPException(404, "alarm rule not found") from None
     row = await tc.fetchrow(
         f"SELECT {_RULE_COLS} FROM alarm_rules WHERE id=$1"
-        " AND tag_id IN (SELECT id FROM tags WHERE site_id=$2)", rid, site_id)
+        " AND tag_id IN (SELECT id FROM tags WHERE site_id=$2)"
+        + (" FOR UPDATE" if lock else ""), rid, site_id)
     if row is None:
         raise HTTPException(404, "alarm rule not found")
     return row
+
+
+def _require_human(p) -> None:
+    if p.user_id is None or p.kind == "apikey":
+        raise HTTPException(403, "a user signature is required")
 
 
 async def _request_approval(tc, org_id: UUID, rule_id: UUID, user_id: UUID) -> None:
@@ -129,6 +138,8 @@ async def v2_create_alarm_rule(org: str, site: str, body: AlarmRuleIn,
                    body.severity, body.deadband, body.window_s)
     await _mutation_gate(request, p.user_id)
     crit = body.severity == "critical"   # needs a second person before it can fire
+    if crit:
+        _require_human(p)
     async with org_tx(request, org_id, p.user_id) as tc:
         try:
             row = await tc.fetchrow(
@@ -159,8 +170,13 @@ async def v2_patch_alarm_rule(org: str, site: str, rule_id: str,
     changes = body.model_dump(exclude_unset=True)
     if not changes:
         raise HTTPException(400, "invalid_request: empty patch")
+    if any(changes[k] is None for k in
+           ("name", "kind", "severity", "deadband", "enabled") if k in changes):
+        raise HTTPException(400, "invalid_request: null field")
     async with org_tx(request, org_id, p.user_id) as tc:
-        cur = await _rule_or_404(tc, rule_id, site_id)
+        cur = await _rule_or_404(tc, rule_id, site_id, lock=True)
+        if cur["severity"] == "critical" or changes.get("severity") == "critical":
+            _require_human(p)
         merged = {
             "name": changes.get("name", cur["name"]),
             "kind": changes.get("kind", cur["kind"]),
@@ -220,7 +236,7 @@ async def v2_delete_alarm_rule(org: str, site: str, rule_id: str,
     org_id, site_id = _v2_scope(org, site, p, need=_CONFIG)
     await _mutation_gate(request, p.user_id)
     async with org_tx(request, org_id, p.user_id) as tc:
-        cur = await _rule_or_404(tc, rule_id, site_id)
+        cur = await _rule_or_404(tc, rule_id, site_id, lock=True)
         # T10-review F6: resolve open alarms BEFORE the row disappears —
         # _clear's serialize joins alarm_rules for the broadcast payload.
         await st(request).alarms.close_for_rule(
@@ -239,6 +255,7 @@ async def v2_pending_alarm_rules(org: str, site: str, request: Request,
                                  p: Principal = Depends(require_user)):
     """Critical rules waiting for a second person, with who proposed them."""
     org_id, site_id = _v2_scope(org, site, p)
+    await _site_or_404(st(request).pools, org_id, site_id)
     async with org_tx(request, org_id, p.user_id) as tc:
         rows = await tc.fetch(
             "SELECT r.id, r.tag_id, r.name, r.kind, r.threshold, r.stale_s,"
@@ -259,9 +276,10 @@ class DecisionIn(BaseModel):
 async def _decide(org: str, site: str, rule_id: str, body: DecisionIn,
                   request: Request, p: Principal, approve: bool):
     org_id, site_id = _v2_scope(org, site, p, need=_CONFIG)
+    _require_human(p)
     await _mutation_gate(request, p.user_id)
     async with org_tx(request, org_id, p.user_id) as tc:
-        cur = await _rule_or_404(tc, rule_id, site_id)
+        cur = await _rule_or_404(tc, rule_id, site_id, lock=True)
         req = await tc.fetchrow(
             "SELECT id, requested_by FROM alarm_rule_approvals"
             " WHERE rule_id=$1 AND decision IS NULL FOR UPDATE", cur["id"])
@@ -335,9 +353,9 @@ def backtest(kind: str, threshold, deadband: float, stale_s, rows: list) -> dict
 class BacktestIn(BaseModel):
     tag_id: str
     kind: str
-    threshold: float | None = None
+    threshold: float | None = Field(default=None, allow_inf_nan=False)
     stale_s: int | None = None
-    deadband: float = Field(default=0, ge=0)
+    deadband: float = Field(default=0, ge=0, allow_inf_nan=False)
     hours: int = Field(default=168, ge=1, le=720)
 
 
