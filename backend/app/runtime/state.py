@@ -7,10 +7,12 @@ import logging
 import os
 import time
 from datetime import datetime, timezone
+from uuid import uuid4
 
 from ..alarming.alarms import AlarmEngine
 from ..alarming.insights import InsightEngine
 from ..core import config
+from ..core.broker import Broker
 from ..core.ratelimit import RateLimiter
 from ..datasources.publisher import CfgPublisher
 from ..db.pool import Pools
@@ -69,7 +71,9 @@ def setup_logging() -> None:
 class State:
     def __init__(self, pools: Pools):
         self.pools = pools
-        self.ws = WSManager()
+        self.instance_id: str = uuid4().hex
+        self.broker = Broker.from_env()
+        self.ws = WSManager(instance_id=self.instance_id)
         self.mqtt = MQTTBridge(
             config.MQTT_HOST, config.MQTT_PORT,
             username=config.MQTT_USER, password=config.MQTT_PASSWORD,

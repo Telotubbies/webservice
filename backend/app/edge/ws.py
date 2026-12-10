@@ -13,8 +13,9 @@ import json
 import logging
 import time
 from dataclasses import dataclass, field
+from typing import Any
 from urllib.parse import urlparse
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from fastapi import WebSocket
 from fastapi.responses import JSONResponse
@@ -196,12 +197,48 @@ class Client:
 
 
 class WSManager:
-    def __init__(self) -> None:
+    def __init__(self, instance_id: str | None = None) -> None:
         self._clients: set[Client] = set()
         self._lock = asyncio.Lock()
         self._by_ip: dict[str, int] = {}
         self._by_sub: dict[str, int] = {}
         self.total_dropped = 0
+        self.instance_id: str = instance_id or uuid4().hex
+        self._broker: Any = None
+        self._fanout_publish: bool = False
+        self._deliver_local: bool = True
+        self._pending_publishes: set[asyncio.Task[Any]] = set()
+
+    def configure_fanout(
+        self,
+        broker: Any,
+        role: str,
+        *,
+        instance_id: str | None = None,
+    ) -> None:
+        """Configure cross-replica RabbitMQ WS fan-out for this process role.
+
+        - `role == "all"` or disabled broker: local delivery only (no broker publish).
+        - `role == "api"` with enabled broker: deliver locally AND publish to `wds.events`.
+        - `role in ("worker", "scheduler")` with enabled broker: publish to `wds.events` only.
+        """
+        if instance_id is not None:
+            self.instance_id = instance_id
+        enabled = broker is not None and bool(getattr(broker, "enabled", False))
+        self._broker = broker if enabled else None
+        self._fanout_publish = enabled and role != "all"
+        self._deliver_local = role in ("all", "api")
+
+    async def drain_fanout(self, timeout: float = 2.0) -> None:
+        """Wait briefly for in-flight background fan-out publishes during shutdown."""
+        if not self._pending_publishes:
+            return
+        pending = list(self._pending_publishes)
+        done, still_pending = await asyncio.wait(pending, timeout=timeout)
+        for task in still_pending:
+            task.cancel()
+        if still_pending:
+            await asyncio.gather(*still_pending, return_exceptions=True)
 
     async def acquire_ip(self, ip: str, limit: int) -> bool:
         """Reserve a per-IP slot counted at accept time (v4 T4). Sockets are
@@ -301,8 +338,8 @@ class WSManager:
         except Exception:  # socket died mid-send; endpoint cleanup handles it
             log.debug("ws pump ended (send failed)", exc_info=True)
 
-    def broadcast(self, event: dict, org_id: UUID | None = None) -> None:
-        """Offer event to eligible clients; drop-oldest when a queue is full.
+    def broadcast_local(self, event: dict, org_id: UUID | None = None) -> None:
+        """Offer event to eligible local clients; drop-oldest when a queue is full.
 
         Org scoping (v4 T9, CONTRACT.v2 §5): when `org_id` is set, only
         clients whose principal is a member of that org receive the event —
@@ -343,6 +380,72 @@ class WSManager:
                             "queue_max": QUEUE_MAX,
                         },
                     )
+
+    def broadcast(self, event: dict, org_id: UUID | None = None) -> None:
+        """Offer event to local clients and fan out to `wds.events` in split roles."""
+        if self._deliver_local:
+            self.broadcast_local(event, org_id=org_id)
+        if self._fanout_publish:
+            self._schedule_fanout(event, org_id)
+
+    def _schedule_fanout(self, event: dict, org_id: UUID | None) -> None:
+        try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError:
+            log.warning("ws fan-out skipped: no running event loop")
+            return
+        task = loop.create_task(self._publish_fanout(event, org_id))
+        self._pending_publishes.add(task)
+        task.add_done_callback(self._pending_publishes.discard)
+
+    async def _publish_fanout(self, event: dict, org_id: UUID | None) -> None:
+        if self._broker is None or not getattr(self._broker, "connected", True):
+            return
+        org_part = str(org_id) if org_id is not None else "global"
+        ev_type = str(event.get("type") or "event")
+        routing_key = f"org.{org_part}.{ev_type}"
+        payload = {
+            "origin_id": self.instance_id,
+            "org_id": str(org_id) if org_id is not None else None,
+            "event": event,
+        }
+        try:
+            await self._broker.publish_event(routing_key, payload, org_id=org_id)
+        except Exception:  # noqa: BLE001 — transient broker error must not crash callers
+            log.warning(
+                "ws fan-out publish failed",
+                extra={"routing_key": routing_key},
+                exc_info=True,
+            )
+
+    def handle_fanout_message(self, payload: dict[str, Any]) -> bool:
+        """Deliver a remote `wds.events` message locally; drop self echoes & bad frames."""
+        if payload.get("origin_id") == self.instance_id:
+            return False
+        event = payload.get("event")
+        if not isinstance(event, dict):
+            log.warning("ws fan-out ignored payload without event dict")
+            return False
+        raw_org_id = payload.get("org_id")
+        org_id: UUID | None
+        if raw_org_id is None:
+            org_id = None
+        elif isinstance(raw_org_id, UUID):
+            org_id = raw_org_id
+        elif isinstance(raw_org_id, str):
+            try:
+                org_id = UUID(raw_org_id)
+            except ValueError:
+                log.warning(
+                    "ws fan-out ignored invalid org_id",
+                    extra={"org_id": raw_org_id},
+                )
+                return False
+        else:
+            log.warning("ws fan-out ignored non-string org_id")
+            return False
+        self.broadcast_local(event, org_id=org_id)
+        return True
 
     def client_count(self) -> int:
         return len(self._clients)

@@ -41,6 +41,14 @@ async def boot_runtime(role: ProcessRole) -> tuple[State, list[asyncio.Task]]:
         await seed(pools)
     st = State(pools)
     RUNTIME.bind(st)  # /metrics runtime collector (v4 T8)
+    broker = getattr(st, "broker", None)
+    if broker is not None and broker.enabled:
+        await broker.connect()
+        await broker.declare_topology()
+    if hasattr(st.ws, "configure_fanout"):
+        st.ws.configure_fanout(
+            broker, role, instance_id=getattr(st, "instance_id", None)
+        )
     await st.registry.refresh()
     if role_includes(role, "worker") or role_includes(role, "scheduler"):
         await st.alarms.load_rules()
@@ -103,6 +111,11 @@ async def shutdown_runtime(
         st.mqtt.stop()
     if needs_dynsec(role):
         st.dynsec.stop()
+    if hasattr(st.ws, "drain_fanout"):
+        await st.ws.drain_fanout()
+    broker = getattr(st, "broker", None)
+    if broker is not None and broker.enabled:
+        await broker.close()
     await st.pools.close()
 
 
