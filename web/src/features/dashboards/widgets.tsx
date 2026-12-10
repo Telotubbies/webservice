@@ -23,7 +23,7 @@ import { QualityMark, SeverityBadge, normSeverity } from '../../shared/ui/Status
 import { EmptyState, ErrorState, Skeleton } from '../../shared/ui/Feedback';
 import { TimeChart } from '../trends/TimeChart';
 import { useSeries, RETENTION_MS } from '../trends/useSeries';
-import { fmtNum, type Limit, type Pt } from '../trends/viz';
+import { currentChartTheme, fmtNum, type Limit, type Pt } from '../trends/viz';
 import {
   LEGACY_SERIES_COLORS, RANGE_MIN, SERIES_COLORS, alarmMatchesVars, resolveVarTag,
   type DashVar, type RangeKey, type Widget,
@@ -293,7 +293,6 @@ function forecastPts(pts: Pt[], from: number, to: number): Pt[] {
   return out;
 }
 
-const FORECAST_COLOR = '#828ba4'; // muted neutral — estimates never take a state colour
 const SEV_BAR: Record<string, string> = {
   critical: 'bg-[var(--color-danger)]', warning: 'bg-[var(--color-caution)]',
   info: 'bg-[var(--color-blue)]', ok: 'bg-line',
@@ -352,9 +351,10 @@ function TimeseriesBody({ w, minutes }: { w: Widget; minutes: number }) {
       pts: w.unit ? s.pts : s.pts.map((p) => ({ t: p.t, v: displayNumber(s.tag, p.v) })),
     }));
     if (!w.forecast) return base;
+    const forecastColor = currentChartTheme().info;
     return [...base, ...base.map((s) => ({
       ...s, key: `${s.key}#fc`, label: `${s.label} · ${t('ddb.estimate')}`,
-      color: FORECAST_COLOR, width: 1, pts: forecastPts(s.pts, data.from, data.to),
+      color: forecastColor, width: 1, pts: forecastPts(s.pts, data.from, data.to),
     }))];
     // eslint-disable-next-line react-hooks/exhaustive-deps -- labels follow the active language
   }, [data.series, data.from, data.to, w, unit, t]);
@@ -848,14 +848,28 @@ function BulletBody({ w }: { w: Widget }) {
   const { endMs } = useContext(BoardCtx);
   const tags = w.tags.slice(0, SERIES_COLORS.length);
   if (!tags.length) return <EmptyState title={t('dash.pickMetric')} icon="search" />;
+  const readings = tags.map((tag) => ({ tag, tv: latestAt(tag, endMs) }));
+  if (readings.every((r) => !r.tv)) return <EmptyState title={t('viz.noData')} compact />;
   return (
     <div className="flex h-full flex-col justify-center gap-3 overflow-auto">
-      {tags.map((tag) => {
-        const tv = latestAt(tag, endMs);
-        const v = tv ? scaleFor(w, tag)(num(tv.v)) : 0;
+      {readings.map(({ tag, tv }) => {
+        const label = SIGNALS[tag] ? t(SIGNALS[tag].labelKey) : short(tag);
+        if (!tv) {
+          return (
+            <div key={tag} className="flex min-w-0 flex-col gap-1">
+              <div className="flex items-baseline gap-2 text-[12px]">
+                <span className="min-w-0 flex-1 truncate font-semibold text-ink-2">{label}</span>
+                <span className="font-mono tabular-nums text-ink-46">—</span>
+                <QualityMark q={undefined} stale />
+              </div>
+              <div className="h-3 rounded-[3px] bg-panel-2" aria-hidden />
+            </div>
+          );
+        }
+        const v = scaleFor(w, tag)(num(tv.v));
         const [, hi] = rangeOf(w, tag);
         return (
-          <BulletBar key={tag} label={SIGNALS[tag] ? t(SIGNALS[tag].labelKey) : short(tag)} value={v} max={hi}
+          <BulletBar key={tag} label={label} value={v} max={hi}
             unit={unitOfWidget(w) || SIGNALS[tag]?.unit} bands={[w.warn, w.crit].filter((x): x is number => x != null)} />
         );
       })}

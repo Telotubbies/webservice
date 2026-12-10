@@ -9,14 +9,16 @@ import { useAdminOrg } from '../admin/admin';
 import { camApi } from '../cameras/api';
 import { streamRefreshMs } from '../cameras/logic';
 import {
-  GRAVEL_COLOR, SAND_COLOR, colorOfDecision, decisionOf, useMatCameras, useMatEvents, useMatMetrics, useMatSummary,
+  GRAVEL_COLOR, SAND_COLOR, decisionOf, useMatCameras, useMatEvents, useMatMetrics, useMatSummary,
   type MatCamera,
 } from '../material/api';
-import { EmptyState, Skeleton } from '../../shared/ui/Feedback';
+import { EmptyState, ErrorState, Skeleton } from '../../shared/ui/Feedback';
 import { TimeChart } from '../trends/TimeChart';
+import { SERIES } from '../../viz/palette';
 import { fmtAge } from '../../lib/format';
 import { useNow } from '../../lib/hooks';
 import { RANGE_MIN, type RangeKey, type Widget } from './model';
+import '../cameras/i18n';
 import '../material/i18n';
 
 /** Widget kinds rendered here; the editor hides their data-config step since the material API feeds them. */
@@ -26,9 +28,10 @@ const minutesOf = (range: RangeKey) => RANGE_MIN[range];
 const pct = (x: number | null | undefined) => (x == null ? '—' : `${Math.round(x * 100)}%`);
 
 /** The camera these widgets bind to: first material-enabled one, else the first camera. */
-function useMainCamera(): MatCamera | undefined {
-  const cams = useMatCameras().data;
-  return cams?.find((c) => c.material?.enabled && c.enabled) ?? cams?.[0];
+function useMainCamera() {
+  const q = useMatCameras();
+  const cam = q.data?.find((c) => c.material?.enabled && c.enabled) ?? q.data?.[0];
+  return { cam, q };
 }
 
 /** MJPEG <img> behind a 60 s signed URL, re-opened before the server cap (same as CameraTile). */
@@ -86,8 +89,10 @@ function MixBar({ frac }: { frac: number | undefined }) {
 /** matlive: MJPEG frame plus gate presence and the current truck's class mix. */
 export function MatLiveBody() {
   const { t } = useTranslation();
-  const cam = useMainCamera();
-  if (!cam) return <Skeleton h={40} />;
+  const { cam, q } = useMainCamera();
+  if (q.isLoading) return <Skeleton h={40} />;
+  if (q.isError) return <ErrorState onRetry={() => void q.refetch()} compact />;
+  if (!cam) return <EmptyState title={t('cam.none')} compact />;
   const live = cam.material_live;
   return (
     <div className="flex h-full min-h-0 flex-col gap-2">
@@ -106,20 +111,26 @@ export function MatLiveBody() {
 export function MatDecisionBody() {
   const { t } = useTranslation();
   const now = useNow();
-  const cam = useMainCamera();
-  const ev = useMatEvents(1).data?.[0];
+  const { cam } = useMainCamera();
+  const evQ = useMatEvents(1);
+  if (evQ.isLoading) return <Skeleton h={40} />;
+  if (evQ.isError) return <ErrorState onRetry={() => void evQ.refetch()} compact />;
+  const ev = evQ.data?.[0];
   const d = ev ? decisionOf(ev) : null;
-  if (!d || !ev) return <EmptyState title={t('mat.noDecisions')} />;
-  const bg = colorOfDecision(d.decision);
+  if (!d || !ev) return <EmptyState title={t('mat.noDecisions')} compact />;
+  const colored = d.decision === 'gravel' || d.decision === 'sand';
+  const bg = d.decision === 'gravel' ? GRAVEL_COLOR : d.decision === 'sand' ? SAND_COLOR : undefined;
   return (
-    <div className="flex h-full flex-col justify-center rounded-[4px] px-4 text-white" style={{ background: bg }}>
-      <p className="text-[12px] uppercase tracking-wide opacity-90">{t('mat.lastTruck')}</p>
+    <div
+      className={`flex h-full flex-col justify-center rounded-[4px] px-4 ${colored ? 'text-white' : 'border border-line bg-panel-2 text-ink'}`}
+      style={bg ? { background: bg } : undefined}>
+      <p className={`text-[12px] ${colored ? 'opacity-90' : 'text-ink-68'}`}>{t('mat.lastTruck')}</p>
       <p className="text-[40px] font-semibold leading-none">{t(`mat.${d.decision === 'no-material' ? 'none' : d.decision}`)}</p>
-      <p className="mt-1 text-[12px] opacity-95">
+      <p className={`mt-1 text-[12px] ${colored ? 'opacity-95' : 'text-ink-68'}`}>
         {t('mat.margin')} {pct(d.margin)} · {d.frames} {t('mat.frames')} · {fmtAge(ev.fired_at, now)}
-        {d.uncertain && <b className="ml-2 rounded bg-white/25 px-1.5">{t('mat.review')}</b>}
+        {d.uncertain && <b className={`ml-2 rounded px-1.5 ${colored ? 'bg-white/25' : 'bg-subtle text-ink'}`}>{t('mat.review')}</b>}
       </p>
-      {cam?.material?.dry_run && <p className="mt-1 text-[11px] opacity-90">{t('mat.dryRun')}</p>}
+      {cam?.material?.dry_run && <p className={`mt-1 text-[11px] ${colored ? 'opacity-90' : 'text-ink-46'}`}>{t('mat.dryRun')}</p>}
     </div>
   );
 }
@@ -138,8 +149,14 @@ function Kpi({ label, value, sub }: { label: string; value: string; sub?: string
 export function MatKpiBody({ range }: { range: RangeKey }) {
   const { t } = useTranslation();
   const min = minutesOf(range);
-  const sum = useMatSummary(min).data;
-  const met = useMatMetrics(Math.min(min, 60)).data;
+  const sumQ = useMatSummary(min);
+  const metQ = useMatMetrics(Math.min(min, 60));
+  if (sumQ.isLoading && metQ.isLoading) return <Skeleton h={40} />;
+  if ((sumQ.isError && !sumQ.data) || (metQ.isError && !metQ.data)) {
+    return <ErrorState onRetry={() => { void sumQ.refetch(); void metQ.refetch(); }} compact />;
+  }
+  const sum = sumQ.data;
+  const met = metQ.data;
   const last = met?.items.at(-1);
   const inferPerMin = met && met.items.length ? Math.round(met.items.reduce((s, p) => s + (p.infer_n ?? 0), 0) / Math.max(1, (met.items.length * met.step_s) / 60)) : null;
   const lat = met?.items.map((p) => p.lat_p95).filter((x): x is number => x != null);
@@ -156,10 +173,13 @@ export function MatKpiBody({ range }: { range: RangeKey }) {
 /** matmix: gravel/sand decision counts as a proportional split bar. */
 export function MatMixBody({ range }: { range: RangeKey }) {
   const { t } = useTranslation();
-  const sum = useMatSummary(minutesOf(range)).data;
-  if (!sum) return <Skeleton h={40} />;
+  const sumQ = useMatSummary(minutesOf(range));
+  if (sumQ.isLoading) return <Skeleton h={40} />;
+  if (sumQ.isError) return <ErrorState onRetry={() => void sumQ.refetch()} compact />;
+  const sum = sumQ.data;
+  if (!sum) return <EmptyState title={t('mat.noDecisions')} compact />;
   const g = sum.by_decision.gravel ?? 0, s = sum.by_decision.sand ?? 0;
-  if (!g && !s) return <EmptyState title={t('mat.noDecisions')} />;
+  if (!g && !s) return <EmptyState title={t('mat.noDecisions')} compact />;
   const cells = [
     { k: 'gravel', n: g, c: GRAVEL_COLOR, mass: sum.mass.gravel },
     { k: 'sand', n: s, c: SAND_COLOR, mass: sum.mass.sand },
@@ -183,10 +203,12 @@ export function MatMixBody({ range }: { range: RangeKey }) {
 /** matmargin: decision-confidence histogram with the min_margin threshold marked. */
 export function MatMarginBody({ range }: { range: RangeKey }) {
   const { t } = useTranslation();
-  const sum = useMatSummary(minutesOf(range)).data;
-  const cam = useMainCamera();
-  if (!sum) return <Skeleton h={40} />;
-  if (!sum.total) return <EmptyState title={t('mat.noDecisions')} />;
+  const sumQ = useMatSummary(minutesOf(range));
+  const { cam } = useMainCamera();
+  if (sumQ.isLoading) return <Skeleton h={40} />;
+  if (sumQ.isError) return <ErrorState onRetry={() => void sumQ.refetch()} compact />;
+  const sum = sumQ.data;
+  if (!sum || !sum.total) return <EmptyState title={t('mat.noDecisions')} compact />;
   const max = Math.max(...sum.margin_hist, 1);
   const thr = cam?.material?.min_margin ?? 0.3;
   return (
@@ -194,7 +216,7 @@ export function MatMarginBody({ range }: { range: RangeKey }) {
       <div className="relative flex min-h-0 flex-1 items-end gap-px border-b border-line">
         {sum.margin_hist.map((n, i) => (
           <div key={i} className="flex-1 opacity-90" title={`${i * 10}–${i * 10 + 10}%: ${n}`}
-            style={{ height: `${(n / max) * 100}%`, minHeight: n ? 2 : 0, background: (i + 1) / 10 <= thr ? '#8a94a0' : 'var(--color-blue)' }} />
+            style={{ height: `${(n / max) * 100}%`, minHeight: n ? 2 : 0, background: (i + 1) / 10 <= thr ? 'var(--color-info)' : 'var(--color-blue)' }} />
         ))}
         <span className="pointer-events-none absolute inset-y-0 border-l border-dashed border-ink-35" style={{ left: `${thr * 100}%` }}>
           <span className="absolute -top-0.5 left-1 whitespace-nowrap text-[10px] text-ink-46">{t('mat.threshold')} {pct(thr)}</span>
@@ -208,13 +230,15 @@ export function MatMarginBody({ range }: { range: RangeKey }) {
 /** matlog: recent truck decisions with margin, frames and PLC write outcome. */
 export function MatLogBody() {
   const { t, i18n } = useTranslation();
-  const events = useMatEvents(15).data;
-  if (!events) return <Skeleton h={40} />;
-  if (!events.length) return <EmptyState title={t('mat.noDecisions')} />;
+  const evQ = useMatEvents(15);
+  if (evQ.isLoading) return <Skeleton h={40} />;
+  if (evQ.isError) return <ErrorState onRetry={() => void evQ.refetch()} compact />;
+  const events = evQ.data;
+  if (!events?.length) return <EmptyState title={t('mat.noDecisions')} compact />;
   return (
     <div className="h-full overflow-auto">
       <table className="w-full text-[12px]">
-        <thead className="sticky top-0 bg-paper text-left text-[11px] uppercase text-ink-46">
+        <thead className="sticky top-0 bg-paper text-left text-[11px] text-ink-46">
           <tr><th className="py-1 pr-2 font-medium">{t('mat.time')}</th><th className="pr-2 font-medium">{t('mat.decision')}</th><th className="pr-2 font-medium">{t('mat.margin')}</th><th className="pr-2 font-medium">{t('mat.frames')}</th><th className="font-medium">{t('mat.plc')}</th></tr>
         </thead>
         <tbody>
@@ -223,10 +247,11 @@ export function MatLogBody() {
             if (!d) return null;
             const wrote = d.outputs?.filter((o) => o.result === 'submitted').length ?? 0;
             const blocked = d.outputs?.find((o) => o.result === 'blocked');
+            const swatch = d.decision === 'gravel' ? GRAVEL_COLOR : d.decision === 'sand' ? SAND_COLOR : 'var(--color-info)';
             return (
               <tr key={e.id} className="border-t border-line">
                 <td className="py-1 pr-2 text-ink-68">{new Date(e.fired_at).toLocaleTimeString(i18n.language, { hour12: false })}</td>
-                <td className="pr-2"><span className="inline-flex items-center gap-1.5"><span aria-hidden className="h-2 w-2 rounded-sm" style={{ background: colorOfDecision(d.decision) }} />{t(`mat.${d.decision === 'no-material' ? 'none' : d.decision}`)}{d.uncertain && <b className="rounded bg-subtle px-1 text-[10px] text-ink-68">{t('mat.review')}</b>}</span></td>
+                <td className="pr-2"><span className="inline-flex items-center gap-1.5"><span aria-hidden className="h-2 w-2 rounded-sm" style={{ background: swatch }} />{t(`mat.${d.decision === 'no-material' ? 'none' : d.decision}`)}{d.uncertain && <b className="rounded bg-subtle px-1 text-[10px] text-ink-68">{t('mat.review')}</b>}</span></td>
                 <td className="pr-2">
                   <span className="inline-block h-1.5 w-12 rounded-full bg-line align-middle"><span className="block h-full rounded-full bg-[var(--color-blue)]" style={{ width: pct(d.margin) }} /></span>
                   <span className="ml-1 font-mono">{pct(d.margin)}</span></td>
@@ -255,8 +280,8 @@ export function AiLatencyBody({ w, range }: { w: Widget; range: RangeKey }) {
   const { t } = useTranslation();
   const { q, from, to, pts } = usePerf(range);
   const series = useMemo(() => [
-    { key: 'p50', label: 'p50', color: '#2a78d6', unit: 'ms', decimals: 0, width: w.lineWidth, pts: pts('lat_p50') },
-    { key: 'p95', label: 'p95', color: '#6250d6', unit: 'ms', decimals: 0, width: w.lineWidth, pts: pts('lat_p95') },
+    { key: 'p50', label: 'p50', color: SERIES.light[0], unit: 'ms', decimals: 0, width: w.lineWidth, pts: pts('lat_p50') },
+    { key: 'p95', label: 'p95', color: SERIES.light[2], unit: 'ms', decimals: 0, width: w.lineWidth, pts: pts('lat_p95') },
   ], [q.data, w.lineWidth]); // eslint-disable-line react-hooks/exhaustive-deps
   if (q.data && !q.data.items.length) return <EmptyState title={t('mat.noMetrics')} />;
   return <TimeChart fill compact syncKey="dashboard-charts" series={series} unit="ms" xRange={[from, to]} yMin={0} loading={q.isLoading} error={q.isError} onRetry={() => void q.refetch()} />;
@@ -268,8 +293,8 @@ export function AiThroughputBody({ w, range }: { w: Widget; range: RangeKey }) {
   const { q, from, to, pts, step } = usePerf(range);
   const perMin = 60 / step;
   const series = useMemo(() => [
-    { key: 'inf', label: t('mat.kpiInfer'), color: '#2a78d6', unit: '/min', decimals: 0, width: w.lineWidth, pts: pts('infer_n', perMin) },
-    { key: 'det', label: t('mat.detections'), color: '#0b9a9a', unit: '/min', decimals: 0, width: w.lineWidth, pts: pts('det_n', perMin) },
+    { key: 'inf', label: t('mat.kpiInfer'), color: SERIES.light[0], unit: '/min', decimals: 0, width: w.lineWidth, pts: pts('infer_n', perMin) },
+    { key: 'det', label: t('mat.detections'), color: SERIES.light[3], unit: '/min', decimals: 0, width: w.lineWidth, pts: pts('det_n', perMin) },
   ], [q.data, w.lineWidth, perMin, t]); // eslint-disable-line react-hooks/exhaustive-deps
   if (q.data && !q.data.items.length) return <EmptyState title={t('mat.noMetrics')} />;
   return <TimeChart fill compact syncKey="dashboard-charts" series={series} unit="/min" xRange={[from, to]} yMin={0} loading={q.isLoading} error={q.isError} onRetry={() => void q.refetch()} />;

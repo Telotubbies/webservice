@@ -3,9 +3,6 @@
 web/src/app/Shell.tsx
 web/src/features/auth/SignInWall.tsx
 web/src/features/cameras/CameraTile.tsx
-web/src/features/dashboards/DashboardsPage.tsx
-web/src/features/dashboards/aiWidgets.tsx
-web/src/features/dashboards/widgets.tsx
 web/src/features/downtimes/DowntimesPage.tsx
 web/src/features/errors/ErrorTrackingPage.tsx
 web/src/features/events/EventHistogram.tsx
