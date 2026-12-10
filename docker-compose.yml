@@ -109,6 +109,28 @@ services:
     restart: unless-stopped
     logging: *default-logging
 
+  # Enterprise async messaging backbone (Quorum queues, DLX, WS fan-out).
+  # Edge gateways remain on Mosquitto/MQTT (OT standard).
+  rabbitmq:
+    image: rabbitmq:4.0.7-management-alpine
+    ports:
+      # Management UI on loopback only in dev; AMQP 5672 stays internal.
+      - "127.0.0.1:15672:15672"
+    environment:
+      RABBITMQ_DEFAULT_USER: "${RABBITMQ_USER:-wds}"
+      RABBITMQ_DEFAULT_PASS: "${RABBITMQ_PASS:-wds-dev-pass}"
+      RABBITMQ_DEFAULT_VHOST: "${RABBITMQ_VHOST:-/}"
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+    restart: unless-stopped
+    logging: *default-logging
+
   # OIDC provider (v4 T5, ADR-12). Realm `wds` is imported at startup from
   # infra/keycloak/realm-wds.json — no credentials live in the artifact;
   # `make seed-dev` sets the demo user passwords + org memberships.
@@ -242,6 +264,8 @@ services:
       SVC_BACKEND_PW_FILE: /run/secrets/svc_backend_pw
       EDGE_BOOTSTRAP_PW_FILE: /run/secrets/edge_bootstrap_pw
       DATA_SOURCE_KEY_FILE: /run/secrets/data_source_key
+      # Enterprise async messaging (RabbitMQ); empty = disabled no-op mode.
+      RABBITMQ_URL: "${RABBITMQ_URL:-amqp://wds:wds-dev-pass@rabbitmq:5672/}"
       SITE: plant1
       <<: *pg-dsns
       APP_ENV: "${APP_ENV:-dev}"
@@ -308,6 +332,8 @@ services:
     depends_on:
       mosquitto:
         condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
       migrate:
         condition: service_completed_successfully
       keycloak:
@@ -354,6 +380,7 @@ volumes:
   # + `docker volume rm webservice_mosquitto-data` + `up -d mosquitto`.
   # Never `down -v` for rotation — it deletes pgdata too (data loss).
   mosquitto-data:
+  rabbitmq-data:
   # Legacy v1 SQLite volume — kept read-only-in-spirit as the migration source
   # and rollback path (doc 18 §3). Nothing mounts it read-write any more.
   backend-data:
