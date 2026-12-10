@@ -50,7 +50,7 @@ export function CommandSheet({ pending, onClose, title: titleOverride, expect: e
   };
 
   const out = tracked ? outcomeOf(t, tracked.status, tracked.detail) : null;
-  const toneCls = out?.tone === 'ok' ? 'bg-[var(--color-ok-soft)] text-[var(--color-ok)]'
+  const toneCls = out?.tone === 'ok' ? 'bg-[var(--color-ok-soft)] text-[var(--color-ok-ink)]'
     : out?.tone === 'bad' ? 'bg-[var(--color-danger-soft)] text-[var(--color-danger)]'
     : out?.tone === 'warn' ? 'bg-[var(--color-caution-soft)] text-[var(--color-caution-ink)]' : 'bg-subtle text-ink-68';
   const toneIcon = out?.tone === 'ok' ? 'check' : out?.tone === 'wait' ? 'clock' : 'warn';
@@ -76,7 +76,7 @@ export function CommandSheet({ pending, onClose, title: titleOverride, expect: e
             {choice === OTHER && (
               <>
                 <label className="text-[12px] text-ink-68" htmlFor="f05-other">{t('f05.reasonOtherLabel')}</label>
-                <input id="f05-other" className="input min-h-11" maxLength={200} value={other}
+                <input id="f05-other" className="input min-h-11" maxLength={200} value={other} aria-required="true" aria-invalid={needReason}
                   onChange={(e) => { setOther(e.target.value); setNeedReason(false); setDry(null); }} />
               </>
             )}
@@ -117,7 +117,7 @@ export function CommandSheet({ pending, onClose, title: titleOverride, expect: e
       {sent && tracked && out && (
         <div className="flex flex-col gap-3 px-3 py-3" data-testid="outcome" data-tone={out.tone}>
           <p className="flex items-center gap-2 text-[12px] text-ink-46">{t('control.sent')} <LifecyclePill status={tracked.status} /></p>
-          <p className={`flex items-start gap-2 rounded px-3 py-2 text-[14px] font-semibold ${toneCls}`} role={isTerminal(tracked.status) ? 'warn' : 'status'}>
+          <p className={`flex items-start gap-2 rounded px-3 py-2 text-[14px] font-semibold ${toneCls}`} role={isTerminal(tracked.status) && out.tone !== 'ok' ? 'alert' : 'status'}>
             <Icon name={toneIcon} size={16} /> <span>{out.text}</span>
           </p>
           <p className="text-[12px] text-ink-68">{t('f05.reasonLabel')}: {reason}</p>

@@ -4,7 +4,7 @@
 // limits, the Commands / Message log / Schematic tabs, and the Log / Events
 // dock. Nothing here sends a command except through the audited sheet.
 
-import { useState, type KeyboardEvent } from 'react';
+import { useId, useState, type KeyboardEvent } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { useQueryClient } from '@tanstack/react-query';
@@ -43,7 +43,7 @@ function SchematicPanel({ sel, onSelect }: { sel: string | null; onSelect: (id: 
   const { t } = useTranslation();
   return (
     <>
-      <div className="overflow-x-auto p-2" tabIndex={0} role="region" aria-label={t('line.schematic')}>
+      <div className="overflow-x-auto p-2 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue" tabIndex={0} role="region" aria-label={t('line.schematic')}>
         <Mimic sel={sel as LineEquipmentId | null} onSelect={onSelect} />
       </div>
       <p className="border-t border-line px-3 py-2 text-[13px] text-ink-46">{t('line.legend')}</p>
@@ -60,7 +60,9 @@ function SideViewCard() {
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-3 min-[1700px]:grid-cols-[minmax(0,1fr)_340px]">
       <Card title={t('side.title')} pad={false} actions={<SideLegend />}>
-        {src.status !== 'ready' ? (
+        {src.status === 'error' ? (
+          <div className="p-4"><ErrorState onRetry={src.reload} /></div>
+        ) : src.status !== 'ready' ? (
           <p className="p-4 text-[13px] text-ink-46" role="status">{t('side.loading')}</p>
         ) : (
           <>
@@ -92,6 +94,8 @@ export function LinePage() {
   const [params, setParams] = useSearchParams();
   const side = params.get('view') === 'side';
   const [refreshing, setRefreshing] = useState(false);
+  const lowerTabBase = useId().replace(/:/g, '');
+  const lowerPanelId = `${lowerTabBase}-panel`;
   const qc = useQueryClient();
   const navigate = useNavigate();
   const gate = useControlGate();
@@ -179,7 +183,13 @@ export function LinePage() {
           }
         >
           <ToolGroup label={t('d2.tools')}>
-            <ToolButton icon="refresh" label={refreshing ? t('common.loading') : t('d2.refresh')} onClick={() => void refresh()} />
+            <ToolButton
+              icon="refresh"
+              label={refreshing ? t('common.loading') : t('d2.refresh')}
+              onClick={() => void refresh()}
+              disabled={refreshing}
+              disabledReason={t('common.loading')}
+            />
             <ToolButton
               icon="play"
               label={t('d2.command')}
@@ -215,7 +225,7 @@ export function LinePage() {
                   <label className="ml-auto flex items-center gap-1.5 text-[12px] text-ink-46">
                     <DdIcon name="search" size={13} />
                     <input
-                      className="input h-7 w-44 max-w-full max-md:h-10"
+                      className="input h-7 w-44 max-w-full max-md:h-11"
                       type="search"
                       value={search}
                       onChange={(e) => setSearch(e.target.value)}
@@ -241,13 +251,15 @@ export function LinePage() {
                   {([['commands', t('d2.commands')], ['messages', t('d2.messageLog')], ['schematic', t('d2.schematic')]] as const).map(([id, label]) => (
                     <button
                       key={id}
+                      id={`${lowerTabBase}-tab-${id}`}
                       type="button"
                       role="tab"
                       aria-selected={tab === id}
+                      aria-controls={lowerPanelId}
                       tabIndex={tab === id ? 0 : -1}
                       onClick={() => setTab(id)}
                       onKeyDown={onLowerTabKey}
-                      className={`h-9 shrink-0 border-b-2 px-3 text-[13px] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue ${
+                      className={`h-9 shrink-0 border-b-2 px-3 text-[13px] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue max-md:h-11 ${
                         tab === id ? 'border-blue font-semibold text-ink' : 'border-transparent text-ink-68 hover:text-blue'
                       }`}
                     >
@@ -255,7 +267,12 @@ export function LinePage() {
                     </button>
                   ))}
                 </div>
-                <div className="min-h-36 min-w-0">
+                <div
+                  role="tabpanel"
+                  id={lowerPanelId}
+                  aria-labelledby={`${lowerTabBase}-tab-${tab}`}
+                  className="min-h-36 min-w-0"
+                >
                   {tab === 'commands' ? <CommandsTab /> : tab === 'messages' ? <MessageLog /> : <SchematicPanel sel={sel} onSelect={setSel} />}
                 </div>
               </section>
@@ -273,16 +290,18 @@ export function LinePage() {
           toggleLabel={t('d2.dockToggle')}
           height={150}
         >
-          <div className="mb-1 flex justify-end">
-            <label className="flex items-center gap-1.5 text-[13px] text-ink-68">
-              {t('d2.level')}
-              <select className="input h-7 text-[13px]" value={level} onChange={(e) => setLevel(e.target.value as LogLevel)}>
-                <option value="info">{t('d2.levelInfo')}</option>
-                <option value="warning">{t('d2.levelWarning')}</option>
-                <option value="error">{t('d2.levelError')}</option>
-              </select>
-            </label>
-          </div>
+          {dockTab === 'log' && (
+            <div className="mb-1 flex justify-end">
+              <label className="flex items-center gap-1.5 text-[13px] text-ink-68">
+                {t('d2.level')}
+                <select className="input h-7 text-[13px] max-md:h-11" value={level} onChange={(e) => setLevel(e.target.value as LogLevel)}>
+                  <option value="info">{t('d2.levelInfo')}</option>
+                  <option value="warning">{t('d2.levelWarning')}</option>
+                  <option value="error">{t('d2.levelError')}</option>
+                </select>
+              </label>
+            </div>
+          )}
           {dockTab === 'log' ? <LineLog level={level} /> : <EventLog />}
         </BottomDock>
       </div>

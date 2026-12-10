@@ -8,6 +8,7 @@ import { live } from '../../lib/live';
 import { useNow, useStore } from '../../lib/hooks';
 import { fmtAge } from '../../lib/format';
 import { EmptyState } from '../../shared/ui/Feedback';
+import { DdIcon } from '../../shared/ui/DdIcon';
 import { atLevel, type LogLevel } from './lineModel';
 
 function useJournal() {
@@ -46,13 +47,24 @@ export function LineLog({ level }: { level: LogLevel }) {
   if (rows.length === 0) return <p className="text-[13px] text-ink-46">{t('d2.logEmpty')}</p>;
   return (
     <ol className="flex flex-col gap-0.5 font-mono text-[12px]">
-      {rows.map((ev) => (
-        <li key={ev.id} className="flex gap-2">
-          <span className="shrink-0 text-ink-46">{new Date(ev.ts).toLocaleTimeString('en-GB', { hour12: false })}</span>
-          <span className={`shrink-0 ${ev.severity === 'critical' ? 'font-semibold text-[var(--color-danger)]' : ''}`}>{t(`d2.level${levelOfCap(ev.severity)}`)}</span>
-          <span className="min-w-0 break-words">{t(ev.title, ev.params)}</span>
-        </li>
-      ))}
+      {rows.map((ev) => {
+        const cap = levelOfCap(ev.severity);
+        const cls = cap === 'Error'
+          ? 'font-semibold text-[var(--color-danger)]'
+          : cap === 'Warning'
+            ? 'font-semibold text-[var(--color-caution-ink)]'
+            : '';
+        return (
+          <li key={ev.id} className="flex gap-2">
+            <span className="shrink-0 text-ink-46">{new Date(ev.ts).toLocaleTimeString('en-GB', { hour12: false })}</span>
+            <span className={`inline-flex shrink-0 items-center gap-1 ${cls}`}>
+              {cap !== 'Info' && <DdIcon name="attention-circled" size={12} />}
+              {t(`d2.level${cap}`)}
+            </span>
+            <span className="min-w-0 break-words">{t(ev.title, ev.params)}</span>
+          </li>
+        );
+      })}
     </ol>
   );
 }

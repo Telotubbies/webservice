@@ -10,11 +10,12 @@ import type { KeyboardEvent, ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { api } from '../../lib/api';
-import { live, STALE_MS } from '../../lib/live';
+import { live } from '../../lib/live';
 import { useNow, useStore } from '../../lib/hooks';
 import { LINE_EQUIPMENT as EQUIPMENT, T, formatSignal, unitOf, type LineEquipmentId as EquipmentId } from '../../lib/plant';
 import type { AlarmRule } from '../../types';
 import { Icon, type ProcessName } from '../../shared/ui/Icon';
+import { staleOf } from './lineModel';
 
 /** ISA-5.1 equipment numbers and value-box letters for this line. */
 export const ISA_TAG: Record<EquipmentId, string> = { motor: 'M-101', conveyor: 'CV-101', camera: 'AT-101', bin: 'B-101' };
@@ -25,8 +26,11 @@ const SYMBOL: Record<EquipmentId, ProcessName> = { motor: 'motor', conveyor: 'be
 
 const C = {
   equip: 'var(--color-hmi-equip)', run: 'var(--color-hmi-equip-run)', level: 'var(--color-hmi-level)',
-  edge: '#6b7485', body: '#eef0f4', text: 'var(--color-ink)', muted: 'var(--color-ink-46)',
-  crit: 'var(--color-danger-bright)', warn: 'var(--color-warn)', sel: 'var(--color-blue)',
+  edge: 'var(--color-hmi-edge)', body: 'var(--color-subtle)', paper: 'var(--color-paper)',
+  idle: 'var(--color-hmi-line-idle)', line: 'var(--color-line-hard)', bar: 'var(--color-neutral-soft)',
+  limit: 'var(--color-ink-68)', text: 'var(--color-ink)', muted: 'var(--color-ink-46)',
+  crit: 'var(--color-danger-bright)', warn: 'var(--color-warn)', warnStroke: 'var(--color-sev-ink)',
+  sel: 'var(--color-blue)',
 };
 
 type Prio = 'critical' | 'warning';
@@ -63,7 +67,7 @@ function useValue(tag: string) {
   const { i18n } = useTranslation();
   const now = useNow();
   const tv = live.latest.get(tag);
-  const stale = !tv || now - Date.parse(tv.ts) > STALE_MS || tv.q === 'stale' || tv.q === 'bad';
+  const stale = staleOf(tv, now);
   return { tv, stale, text: tv && !stale ? formatSignal(tag, tv.v, i18n.language) : '———' };
 }
 
@@ -71,7 +75,7 @@ function useValue(tag: string) {
 function PrioGlyph({ x, y, prio }: { x: number; y: number; prio: Prio }) {
   return prio === 'critical'
     ? <path d={`M${x} ${y - 7} L${x + 7} ${y + 6} L${x - 7} ${y + 6} Z`} style={{ fill: C.crit }} />
-    : <path d={`M${x} ${y - 7} L${x + 7} ${y} L${x} ${y + 7} L${x - 7} ${y} Z`} style={{ fill: C.warn, stroke: '#5c4300', strokeWidth: 0.8 }} />;
+    : <path d={`M${x} ${y - 7} L${x + 7} ${y} L${x} ${y + 7} L${x - 7} ${y} Z`} style={{ fill: C.warn, stroke: C.warnStroke, strokeWidth: 0.8 }} />;
 }
 
 /** ISA value box: tag letters | value unit; stale reads as dashes, an alarm
@@ -79,15 +83,15 @@ function PrioGlyph({ x, y, prio }: { x: number; y: number; prio: Prio }) {
 function ValueBox({ tag, x, y, w = 124, alarm }: { tag: string; x: number; y: number; w?: number; alarm?: AlarmMark }) {
   const { text, stale } = useValue(tag);
   const unit = unitOf(tag) ?? '';
-  const frame = alarm ? (alarm.prio === 'critical' ? C.crit : C.warn) : '#8b94a6';
+  const frame = alarm ? (alarm.prio === 'critical' ? C.crit : C.warn) : C.idle;
   return (
     <g transform={`translate(${x} ${y})`}>
       <title>{tag}</title>
       {alarm && <PrioGlyph x={-12} y={12} prio={alarm.prio} />}
-      <rect width={w} height="24" fill="#fff" style={{ stroke: frame }} strokeWidth={alarm ? 2 : 0.8} className={alarm?.unacked ? 'hmi-alarm' : undefined} />
-      <rect width="28" height="24" fill="#e9ecf1" stroke="#8b94a6" strokeWidth="0.8" />
+      <rect width={w} height="24" style={{ fill: C.paper, stroke: frame }} strokeWidth={alarm ? 2 : 0.8} className={alarm?.unacked ? 'hmi-alarm' : undefined} />
+      <rect width="28" height="24" style={{ fill: C.body, stroke: C.idle }} strokeWidth="0.8" />
       <text x="14" y="16" textAnchor="middle" fontSize="10.5" fontWeight="700" style={{ fill: C.muted }}>{LETTERS[tag] ?? 'XI'}</text>
-      <text x={w - 34} y="17" textAnchor="end" fontSize="14" fontWeight="700" className="font-mono" style={{ fill: stale ? '#9aa1ad' : C.text }}>{text}</text>
+      <text x={w - 34} y="17" textAnchor="end" fontSize="14" fontWeight="700" className="font-mono" style={{ fill: stale ? C.muted : C.text }}>{text}</text>
       <text x={w - 30} y="17" fontSize="10.5" style={{ fill: C.muted }}>{unit}</text>
     </g>
   );
@@ -101,14 +105,14 @@ function AnalogBar({ tag, x, y, w, range, limits }: { tag: string; x: number; y:
   const v = tv && !stale ? Number(tv.v) : null;
   return (
     <g aria-hidden>
-      <rect x={x} y={y} width={w} height="6" fill="#e3e6ec" />
+      <rect x={x} y={y} width={w} height="6" style={{ fill: C.bar }} />
       {limits.map((r) => (
         <g key={r.name}>
-          <line x1={pos(r.threshold!)} x2={pos(r.threshold!)} y1={y - 4} y2={y + 10} stroke="#4a5563" strokeWidth="1.5" />
+          <line x1={pos(r.threshold!)} x2={pos(r.threshold!)} y1={y - 4} y2={y + 10} style={{ stroke: C.limit }} strokeWidth="1.5" />
           <text x={pos(r.threshold!)} y={y + 21} textAnchor="middle" fontSize="9.5" style={{ fill: C.muted }}>{`${ABBR[r.kind]} ${r.threshold}`}</text>
         </g>
       ))}
-      {v != null && <path d={`M${pos(v)} ${y - 1} l-5 -8 h10 Z`} fill="#18202a" />}
+      {v != null && <path d={`M${pos(v)} ${y - 1} l-5 -8 h10 Z`} style={{ fill: C.text }} />}
     </g>
   );
 }
@@ -134,12 +138,15 @@ const BIN = { x: 590, y: 196, w: 160, h: 104, cone: 44, out: 24 };
 
 export function Mimic({ sel, onSelect }: { sel: EquipmentId | null; onSelect: (id: EquipmentId) => void }) {
   const { t } = useTranslation();
+  const now = useNow();
   useStore(() => live.version);
   const marks = useAlarmMarks();
   const limits = useLimits();
-  const runV = live.latest.get(T.running)?.v;
-  const running = runV === true || runV === 1;
-  const lv = Number(live.latest.get(T.binLevel)?.v);
+  const runTv = live.latest.get(T.running);
+  const runFresh = !staleOf(runTv, now);
+  const running = runFresh && (runTv?.v === true || runTv?.v === 1);
+  const binTv = live.latest.get(T.binLevel);
+  const lv = !staleOf(binTv, now) ? Number(binTv?.v) : NaN;
   const level = Number.isFinite(lv) ? Math.min(Math.max(lv, 0), 100) : null;
 
   // <g> isn't a natively interactive SVG element — wire button semantics by hand
@@ -168,11 +175,11 @@ export function Mimic({ sel, onSelect }: { sel: EquipmentId | null; onSelect: (i
 @media (prefers-reduced-motion: reduce) { .mimic-flow, .hmi-alarm { animation: none; } }`}</style>
 
       {/* ground + flow captions */}
-      <line x1="20" x2="940" y1="388" y2="388" stroke="#c5ccd5" strokeWidth="1.5" />
+      <line x1="20" x2="940" y1="388" y2="388" style={{ stroke: C.line }} strokeWidth="1.5" />
       <text x="24" y="262" fontSize="11" style={{ fill: C.muted }}>{t('line.fromFeeder')}</text>
-      <path d="M24 272 h70 m-7 -5 l7 5 -7 5" stroke="#8b94a6" strokeWidth="1.5" fill="none" />
+      <path d="M24 272 h70 m-7 -5 l7 5 -7 5" style={{ stroke: C.idle }} strokeWidth="1.5" fill="none" />
       <text x={BIN.x + BIN.w / 2 + 18} y="380" fontSize="11" style={{ fill: C.muted }}>{t('line.toStockpile')}</text>
-      <path d={`M${BIN.x + BIN.w / 2} ${BIN.y + BIN.h + BIN.cone + 12} v26 m-5 -7 l5 7 5 -7`} stroke="#8b94a6" strokeWidth="1.5" fill="none" />
+      <path d={`M${BIN.x + BIN.w / 2} ${BIN.y + BIN.h + BIN.cone + 12} v26 m-5 -7 l5 7 5 -7`} style={{ stroke: C.idle }} strokeWidth="1.5" fill="none" />
 
       {/* CV-101 conveyor */}
       {node('conveyor', [96, 128, 552, 236], <>
@@ -199,21 +206,21 @@ export function Mimic({ sel, onSelect }: { sel: EquipmentId | null; onSelect: (i
       {node('camera', [322, 26, 270, 124], <>
         <line x1="380" x2="380" y1="40" y2="70" stroke={C.edge} strokeWidth="2" />
         <rect x="352" y="70" width="56" height="32" rx="4" style={{ fill: C.body }} stroke={C.edge} strokeWidth="2" />
-        <circle cx="380" cy="86" r="8" fill="#fff" stroke={C.edge} strokeWidth="2" />
-        <path d={`M366 102 L346 ${beltY(346) - B.r - 10} M394 102 L414 ${beltY(414) - B.r - 10}`} stroke="#8b94a6" strokeWidth="1.2" strokeDasharray="4 4" />
+        <circle cx="380" cy="86" r="8" style={{ fill: C.paper, stroke: C.edge }} strokeWidth="2" />
+        <path d={`M366 102 L346 ${beltY(346) - B.r - 10} M394 102 L414 ${beltY(414) - B.r - 10}`} style={{ stroke: C.idle }} strokeWidth="1.2" strokeDasharray="4 4" />
         <ValueBox tag={T.gravel} x={430} y={74} w={112} alarm={marks.get(T.gravel)} />
         <Caption x={430} y={62} id="camera" />
       </>)}
 
       {/* B-101 gravel bin, level against its alarm limit */}
       {node('bin', [578, 186, 340, 196], <>
-        <path d={`M${B.x1 + 8} ${B.y1 + 6} Q${B.x1 + 26} ${B.y1 + 20} ${B.x1 + 22} ${BIN.y - 6}`} stroke="#8b94a6" strokeWidth="1.5" strokeDasharray="3 4" fill="none" />
+        <path d={`M${B.x1 + 8} ${B.y1 + 6} Q${B.x1 + 26} ${B.y1 + 20} ${B.x1 + 22} ${BIN.y - 6}`} style={{ stroke: C.idle }} strokeWidth="1.5" strokeDasharray="3 4" fill="none" />
         <clipPath id="mimic-bin"><path d={binD} /></clipPath>
-        <path d={binD} fill="#f4f5f8" />
+        <path d={binD} style={{ fill: C.body }} />
         {level != null && <rect x={BIN.x} y={BIN.y + BIN.h + BIN.cone - fillH} width={BIN.w} height={fillH} style={{ fill: C.level }} clipPath="url(#mimic-bin)" />}
         {binHi.map((r) => (
           <g key={r.name}>
-            <line x1={BIN.x} x2={BIN.x + BIN.w} y1={levelY(r.threshold!)} y2={levelY(r.threshold!)} stroke="#4a5563" strokeWidth="1.2" strokeDasharray="6 4" />
+            <line x1={BIN.x} x2={BIN.x + BIN.w} y1={levelY(r.threshold!)} y2={levelY(r.threshold!)} style={{ stroke: C.limit }} strokeWidth="1.2" strokeDasharray="6 4" />
             <text x={BIN.x + 6} y={levelY(r.threshold!) - 4} fontSize="9.5" style={{ fill: C.text }}>{`${ABBR[r.kind]} ${r.threshold}`}</text>
           </g>
         ))}
@@ -229,10 +236,10 @@ export function Mimic({ sel, onSelect }: { sel: EquipmentId | null; onSelect: (i
       {/* M-101 drive motor on the head pulley */}
       {node('motor', [600, 26, 330, 116], <>
         <line x1={B.x1} y1={B.y1} x2="700" y2="86" stroke={C.edge} strokeWidth="3" />
-        <circle cx="700" cy="86" r="26" style={{ fill: running ? C.run : '#fff', stroke: running ? C.run : C.edge }} strokeWidth="2" />
-        <text x="700" y="91" textAnchor="middle" fontSize="15" fontWeight="700" style={{ fill: running ? '#fff' : C.muted }}>M</text>
-        <text x="700" y="128" textAnchor="middle" fontSize="11" fontWeight="700" letterSpacing=".5" style={{ fill: C.text }}>
-          {runV === undefined ? '———' : running ? t('plant.hmi.on') : t('plant.hmi.off')}
+        <circle cx="700" cy="86" r="26" style={{ fill: running ? C.run : C.paper, stroke: running ? C.run : C.edge }} strokeWidth="2" />
+        <text x="700" y="91" textAnchor="middle" fontSize="15" fontWeight="700" style={{ fill: running ? C.paper : C.muted }}>M</text>
+        <text x="700" y="128" textAnchor="middle" fontSize="11" fontWeight="700" style={{ fill: runFresh ? C.text : C.muted }}>
+          {!runFresh ? '———' : running ? t('plant.hmi.on') : t('plant.hmi.off')}
         </text>
         <ValueBox tag={T.speedSp} x={772} y={74} w={112} alarm={marks.get(T.speedSp)} />
         <Caption x={772} y={62} id="motor" />

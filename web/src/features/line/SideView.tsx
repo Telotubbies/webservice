@@ -147,7 +147,7 @@ export function SideList({ parts, sel, onSelect }: { parts: PlantPart[]; sel: st
           <li key={key}>
             <button type="button" aria-pressed={sel === key} onClick={() => onSelect(sel === key ? null : key)}
               data-state={st?.state} data-sev={st?.sev ?? undefined}
-              className={`side-row ${sel === key ? 'border-blue bg-info-soft' : 'border-line'}`}>
+              className={`side-row focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue max-md:min-h-11 ${sel === key ? 'border-blue bg-info-soft' : 'border-line'}`}>
               <i className={`side-dot side-dot-${st?.state ?? 'none'}`} />
               <span className="min-w-0 flex-1 truncate">{p.label}</span>
               <span className="sr-only">{t(STATE_KEY[st?.state ?? 'none'])}</span>
@@ -207,17 +207,17 @@ export function SideView({ parts, sel, onSelect }: { parts: PlantPart[]; sel: st
           data-state={state} data-sev={st?.sev ?? undefined} className="side-part" style={box} onClick={pick}>
           <img src={`/elevations/${PICS[label].file}`} alt="" draggable={false} />
         </button>
-        <button type="button" tabIndex={-1} aria-hidden disabled={key === null} data-state={state} data-sev={st?.sev ?? undefined}
+        <span aria-hidden data-state={state} data-sev={st?.sev ?? undefined}
           className="side-label" style={{ left: cx - (slot - 4) / 2, top: labelTop, width: slot - 4 }} onClick={pick}>
           <i className={`side-dot side-dot-${state}`} />
           <span>{label}</span>
-        </button>
+        </span>
       </div>
     );
   };
 
   return (
-    <div ref={host} className="overflow-x-auto" tabIndex={0} role="region" aria-label={t('side.title')}>
+    <div ref={host} className="overflow-x-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue" tabIndex={0} role="region" aria-label={t('side.title')}>
       <div className="side-board relative" style={{ width: l.width, height: l.height }}>
         {l.groups.map((g) => (
           <div key={g.id} className="side-group" style={{ left: g.x, width: g.w, height: l.ground + LABEL_H + 8 }}>

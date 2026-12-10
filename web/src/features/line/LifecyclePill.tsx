@@ -9,22 +9,24 @@ import './i18n';
 
 const TONE: Record<string, string> = {
   issued: 'bg-subtle text-ink-68',
-  sent: 'bg-[#e8f1fb] text-[#005aa5]',
-  acked: 'bg-[#e8f1fb] text-[#005aa5]',
-  done: 'bg-[var(--color-ok-soft)] text-[var(--color-ok)]',
-  acknowledged: 'bg-[var(--color-ok-soft)] text-[var(--color-ok)]',
-  denied: 'bg-[#fff4e0] text-[var(--color-caution)]',
-  rejected: 'bg-[#fff4e0] text-[var(--color-caution)]',
+  sent: 'bg-[var(--color-blue-soft)] text-[var(--color-blue-hover)]',
+  acked: 'bg-[var(--color-blue-soft)] text-[var(--color-blue-hover)]',
+  done: 'bg-[var(--color-ok-soft)] text-[var(--color-ok-ink)]',
+  acknowledged: 'bg-[var(--color-ok-soft)] text-[var(--color-ok-ink)]',
+  denied: 'bg-[var(--color-caution-soft)] text-[var(--color-caution-ink)]',
+  rejected: 'bg-[var(--color-caution-soft)] text-[var(--color-caution-ink)]',
   failed: 'bg-[var(--color-danger-soft)] text-[var(--color-danger)]',
   timeout: 'bg-[var(--color-danger-soft)] text-[var(--color-danger)]',
   unknown: 'bg-[var(--color-caution-soft)] text-[var(--color-caution-ink)]',
 };
 
+const ABNORMAL = new Set(['denied', 'rejected', 'failed', 'timeout', 'unknown']);
+
 export function LifecyclePill({ status }: { status: string }) {
   const { t } = useTranslation();
   return (
     <span className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] font-semibold ${TONE[status] ?? TONE.issued}`}>
-      {!isTerminal(status) && <Icon name="clock" size={10} />}
+      {!isTerminal(status) ? <Icon name="clock" size={10} /> : ABNORMAL.has(status) ? <Icon name="warn" size={10} /> : null}
       {t(`lifecycle.${status}`, { defaultValue: status })}
     </span>
   );

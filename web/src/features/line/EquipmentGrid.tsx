@@ -105,7 +105,7 @@ export function EquipmentGrid({ rows, selectedId, onSelect, onOpen, onCardOpen, 
             >
               <span className="flex items-baseline justify-between gap-2">
                 <span className="min-w-0 truncate text-[15px] font-semibold">{r.seq}. {t(r.labelKey)}</span>
-                <span className="shrink-0 font-mono text-[17px] tabular-nums">
+                <span className={`shrink-0 font-mono text-[17px] tabular-nums ${r.stale ? 'text-ink-46' : ''}`}>
                   {r.value == null ? '—' : formatSignal(r.tag, r.value, lang)}
                   {unit(r) && <span className="ml-1 text-[12px] font-normal text-ink-46">{unit(r)}</span>}
                 </span>
@@ -115,6 +115,10 @@ export function EquipmentGrid({ rows, selectedId, onSelect, onOpen, onCardOpen, 
                 {r.alarm ? <SeverityBadge severity={r.alarm} />
                   : r.hasRunSignal ? <RunMark state={r.state} />
                     : <span className="text-ink-46" title={t('d2.noRunSignal')}>—</span>}
+                <span className="inline-flex items-center gap-1.5">
+                  <QualityState q={r.quality} stale={r.stale} />
+                  <span className="text-[11px] text-ink-46">· {fmtClock(r.ts)}</span>
+                </span>
                 <span className="text-[12px] text-ink-68">
                   {t('d2.colLimits')} {r.limits.lo ?? '—'} … {r.limits.hi ?? '—'}
                 </span>
