@@ -173,7 +173,7 @@ export function Inspector({ id, row, onSelect }: { id: string; row: EquipmentRow
         )}
       </div>
 
-      <div id="inspector-alarms" className="border-t border-line pt-2">
+      <div className="border-t border-line pt-2">
         <div className="flex items-baseline justify-between gap-2">
           <h3 className="text-[13px] font-semibold text-ink-68">{t('d2.limits')}</h3>
           <span className="text-[12px] text-ink-46">{t('d2.limitsFrom')}</span>
@@ -192,7 +192,7 @@ export function Inspector({ id, row, onSelect }: { id: string; row: EquipmentRow
         )}
       </div>
 
-      <div id="inspector-alarms" className="border-t border-line pt-2">
+      <div className="border-t border-line pt-2">
         <h3 className="text-[13px] font-semibold text-ink-68">{t('d2.lastCommand')}</h3>
         {row.command ? (
           <p className="mt-1 flex items-center gap-2 text-[13px]">
