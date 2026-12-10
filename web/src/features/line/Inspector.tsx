@@ -64,8 +64,9 @@ function Controls() {
         className="flex gap-3"
         onSubmit={(e) => {
           e.preventDefault();
-          // Number('') === 0, so blank input must be rejected explicitly.
-          const v = sp.trim() === '' ? NaN : Number(sp);
+          // Number('') === 0, so blank input must be rejected explicitly; accept comma decimals (Postel's Law).
+          const norm = sp.trim().replace(',', '.');
+          const v = norm === '' ? NaN : Number(norm);
           if (!Number.isFinite(v) || v < SP_MIN || v > SP_MAX) {
             setSpError(t('control.outOfRange', { min: SP_MIN, max: SP_MAX }));
             return;
@@ -78,15 +79,16 @@ function Controls() {
           id="line-setpoint"
           className="input num min-h-12 min-w-0 flex-1" value={sp} onChange={(e) => { setSp(e.target.value); setSpError(''); }}
           aria-invalid={spError !== ''}
+          aria-describedby={spError ? 'line-setpoint-err' : 'line-setpoint-hint'}
           aria-label={t('control.newValue')} inputMode="decimal"
         />
         <button className="btn btn-ghost min-h-12" type="submit">{t('control.apply')}</button>
       </form>
-      <p className="text-[13px] text-ink-46">
+      <p id="line-setpoint-hint" className="text-[13px] text-ink-46">
         {t('control.range', { min: SP_MIN, max: SP_MAX, unit: 'Hz' })}
         {currentSp && ` · ${t('line.nowHz', { v: formatSignal(T.speedSp, currentSp.v, i18n.language) })}`}
       </p>
-      {spError && <p className="notice notice-error" role="alert">{spError}</p>}
+      {spError && <p id="line-setpoint-err" className="notice notice-error" role="alert">{spError}</p>}
     </div>
   );
 }
@@ -121,7 +123,18 @@ export function Inspector({ id, row, onSelect }: { id: string; row: EquipmentRow
       className="flex min-w-0 flex-col gap-3 rounded-[5px] border border-line bg-paper p-3 focus-visible:outline-2 focus-visible:outline-blue"
     >
       <div>
-        <SectionTag>{t('d2.selected')}</SectionTag>
+        <div className="flex items-center justify-between gap-2">
+          <SectionTag>{t('d2.selected')}</SectionTag>
+          {alarms.length > 0 && (
+            <a
+              href="#inspector-alarms"
+              aria-label={`${t('line.alarmsHere')}: ${alarms.length}`}
+              className="inline-flex h-6 items-center gap-1 rounded-[3px] bg-[var(--color-danger-soft)] px-2 text-[11px] font-semibold tabular-nums text-[var(--color-danger)] hover:underline focus-visible:outline-2 focus-visible:outline-blue"
+            >
+              <span aria-hidden>▲</span> {alarms.length}
+            </a>
+          )}
+        </div>
         <h2 className="mt-1.5 text-[18px] font-semibold leading-tight">{t(eq.labelKey)}</h2>
         <p className="truncate font-mono text-[11px] text-ink-46" title={row.tag}>{row.tag}</p>
       </div>
@@ -160,7 +173,7 @@ export function Inspector({ id, row, onSelect }: { id: string; row: EquipmentRow
         )}
       </div>
 
-      <div className="border-t border-line pt-2">
+      <div id="inspector-alarms" className="border-t border-line pt-2">
         <div className="flex items-baseline justify-between gap-2">
           <h3 className="text-[13px] font-semibold text-ink-68">{t('d2.limits')}</h3>
           <span className="text-[12px] text-ink-46">{t('d2.limitsFrom')}</span>
@@ -179,7 +192,7 @@ export function Inspector({ id, row, onSelect }: { id: string; row: EquipmentRow
         )}
       </div>
 
-      <div className="border-t border-line pt-2">
+      <div id="inspector-alarms" className="border-t border-line pt-2">
         <h3 className="text-[13px] font-semibold text-ink-68">{t('d2.lastCommand')}</h3>
         {row.command ? (
           <p className="mt-1 flex items-center gap-2 text-[13px]">
@@ -189,7 +202,7 @@ export function Inspector({ id, row, onSelect }: { id: string; row: EquipmentRow
         ) : <p className="mt-1 text-[13px] text-ink-46">{t('d2.neverCommanded')}</p>}
       </div>
 
-      <div className="border-t border-line pt-2">
+      <div id="inspector-alarms" className="border-t border-line pt-2">
         <h3 className="mb-1 text-[13px] font-semibold text-ink-68">{t('line.alarmsHere')}</h3>
         {alarms.length === 0 ? (
           <p className="text-[13px] text-ink-46">{t('line.noAlarmsHere')}</p>

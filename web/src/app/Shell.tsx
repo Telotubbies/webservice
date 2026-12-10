@@ -63,7 +63,17 @@ function ShortcutOverlay({ onClose }: { onClose: () => void }) {
   return (
     <div className="fixed inset-0 z-50 grid place-items-center bg-black/45" onClick={onClose} role="dialog" aria-modal="true" aria-label={t('shortcuts.title')}>
       <div className="w-[380px] rounded-panel bg-paper p-4 shadow-flyout" onClick={(e) => e.stopPropagation()}>
-        <h2 className="mb-3 text-[15px] font-semibold">{t('shortcuts.title')}</h2>
+        <div className="mb-3 flex items-center justify-between gap-2">
+          <h2 className="text-[15px] font-semibold">{t('shortcuts.title')}</h2>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label={t('common.close')}
+            className="grid h-8 w-8 place-items-center rounded text-ink-68 hover:bg-subtle hover:text-ink focus-visible:outline-2 focus-visible:outline-blue"
+          >
+            <DdIcon name="cancel" size={14} />
+          </button>
+        </div>
         <dl className="space-y-2">
           {rows.map(([k, d]) => (
             <div key={k} className="flex items-center justify-between text-[13px]">
@@ -137,7 +147,7 @@ function AlarmSummaryChip() {
     <>
       <button
         type="button" aria-haspopup="dialog" aria-expanded={drawer} onClick={() => setDrawer(true)}
-        className="alarm-chip flex h-9 shrink-0 md:h-6 items-stretch overflow-hidden rounded text-[11px] font-bold ring-1 ring-white/15 hover:ring-white/40"
+        className="alarm-chip flex h-10 shrink-0 md:h-6 items-stretch overflow-hidden rounded text-[11px] font-bold ring-1 ring-white/15 hover:ring-white/40 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-white"
         aria-label={t('shell.alarmSummary', { crit: sum.critical, warn: sum.warning })}
       >
         {sum.critical > 0 && (
@@ -222,8 +232,14 @@ function LinkStrip() {
     <div className="link-strip" data-ws={ws} role="status">
       <span aria-hidden className="text-[10px]">{ws === 'closed' || ws === 'auth_expired' || ws === 'forbidden' ? '▲' : '◌'}</span>
       {msg}
-      {ws === 'forbidden' && (
-        <button type="button" className="ml-2 underline" onClick={() => reconnectWS()}>{t('common.retry')}</button>
+      {(ws === 'forbidden' || ws === 'closed') && (
+        <button
+          type="button"
+          className="ml-2 rounded px-1.5 py-0.5 font-semibold underline hover:bg-black/10 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-current"
+          onClick={() => reconnectWS()}
+        >
+          {t('common.retry')}
+        </button>
       )}
     </div>
   );
@@ -384,10 +400,10 @@ function AlarmBanner() {
         data-unacked={unacked.length > 0}
         /* min-h + py let a long Thai rule name wrap on mobile instead of
            spilling out of a fixed 32px bar. */
-        className={`alarm-banner flex min-h-8 items-center gap-2 px-4 py-1 text-[12px] font-semibold leading-snug ${
+        className={`alarm-banner flex min-h-8 max-md:min-h-11 items-center gap-2 px-4 py-1 text-[12px] font-semibold leading-snug focus-visible:outline-2 focus-visible:-outline-offset-2 ${
           unacked.length
-            ? 'bg-[var(--color-danger-bright)] text-white hover:bg-[var(--color-danger)]'
-            : 'border-b border-[color-mix(in_srgb,var(--color-danger)_25%,transparent)] bg-danger-soft text-[var(--color-danger)] hover:bg-[color-mix(in_srgb,var(--color-danger)_12%,white)]'
+            ? 'bg-[var(--color-danger-bright)] text-white hover:bg-[var(--color-danger)] focus-visible:outline-white'
+            : 'border-b border-[color-mix(in_srgb,var(--color-danger)_25%,transparent)] bg-danger-soft text-[var(--color-danger)] hover:bg-[color-mix(in_srgb,var(--color-danger)_12%,white)] focus-visible:outline-[var(--color-danger)]'
         }`}
       >
         <span aria-hidden className="shrink-0 text-[10px]">▲</span>
@@ -819,11 +835,11 @@ export function Shell() {
             <span className="overline !text-[10px] !text-white/55">{t('shell.product')}</span>
           </span>
           <button
-            className="ml-auto grid h-7 w-7 place-items-center rounded text-white/60 hover:bg-white/10 hover:text-white"
+            className="ml-auto grid h-11 w-11 place-items-center rounded text-white/60 hover:bg-white/10 hover:text-white focus-visible:outline-2 focus-visible:outline-white"
             aria-label={t('common.close')}
             onClick={() => setNavOpen(false)}
           >
-            <DdIcon name="cancel" size={15} />
+            <DdIcon name="cancel" size={16} />
           </button>
         </div>
         <div className="flex flex-1 flex-col gap-0.5 overflow-y-auto py-2">

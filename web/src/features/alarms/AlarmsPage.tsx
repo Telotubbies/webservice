@@ -18,6 +18,7 @@ import { AlarmDensity, type Bucket } from './AlarmDensity';
 import { ackMany, errText } from './ackAlarm';
 import './i18n';
 import { SeverityBadge, PriorityBadge, QualityMark, normSeverity } from '../../shared/ui/Status';
+import { tabNext } from '../../shared/ui/tabKeys';
 import { Card, Table } from '../../shared/ui/Page';
 import { Notice } from '../../shared/ui/Feedback';
 import { Segmented } from '../../shared/ui/Segmented';
@@ -34,6 +35,7 @@ import { shelfApi } from './shelfApi';
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
 type StateFilter = 'active' | 'acked' | 'cleared' | 'shelved' | 'all';
+const STATE_TABS: readonly StateFilter[] = ['active', 'acked', 'cleared', 'shelved', 'all'];
 
 
 /** Absolute time next to the relative one: clock today, date + clock otherwise. */
@@ -138,6 +140,7 @@ export function AlarmsPage() {
   // "N selected" count or the ack targets pointing at hidden alarms
   const selRows = rows.filter((a) => sel.has(String(a.id)));
   const ackable = selRows.filter(needsAck);
+  const visibleUnacked = rows.filter(needsAck);
 
   const [bulkMsg, setBulkMsg] = useState('');
   const [bulkBusy, setBulkBusy] = useState(false);
@@ -192,13 +195,23 @@ export function AlarmsPage() {
   // global faceplate contract (?fp=<tag>) for when the faceplate mounts
   const openTag = (tag: string) => navigate(`/tags?q=${encodeURIComponent(tag)}&fp=${encodeURIComponent(tag)}`);
 
+  const onStateTabKey = (e: KeyboardEvent<HTMLButtonElement>) => {
+    const next = tabNext(e.key, STATE_TABS.indexOf(state), STATE_TABS.length);
+    if (next < 0) return;
+    e.preventDefault();
+    setState(STATE_TABS[next]);
+    e.currentTarget.parentElement?.querySelectorAll<HTMLElement>('[role="tab"]')[next]?.focus();
+  };
+
   const tab = (v: StateFilter, label: string, count?: number, urgent = false) => (
     <button
       key={v}
       type="button"
       role="tab"
       aria-selected={state === v}
+      tabIndex={state === v ? 0 : -1}
       onClick={() => setState(v)}
+      onKeyDown={onStateTabKey}
       data-active={state === v}
       className={`flex h-11 shrink-0 items-center gap-1.5 border-b-2 px-3 text-[13px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue ${
         state === v ? 'border-blue font-semibold text-ink' : 'border-transparent text-ink-68 hover:text-blue'
@@ -248,12 +261,22 @@ export function AlarmsPage() {
           <div className="relative">
             <Icon name="search" size={13} className="absolute left-2 top-1/2 -translate-y-1/2 text-ink-35" />
             <input
-              className="input w-full pl-7"
+              className={`input w-full pl-7 ${q ? 'pr-8' : ''}`}
               placeholder={t('alarms.searchPh')}
               aria-label={t('alarms.searchLabel')}
               value={q}
               onChange={(e) => setQ(e.target.value)}
             />
+            {q && (
+              <button
+                type="button"
+                onClick={() => setQ('')}
+                aria-label={t('common.clear')}
+                className="absolute right-1 top-1/2 grid h-7 w-7 -translate-y-1/2 place-items-center rounded text-ink-46 hover:bg-subtle hover:text-ink focus-visible:outline-2 focus-visible:outline-blue"
+              >
+                <DdIcon name="cancel" size={12} />
+              </button>
+            )}
           </div>
         </div>
         {/* bulk bar lives in the sticky header so the ack button stays in
@@ -261,9 +284,23 @@ export function AlarmsPage() {
         {seeded && state !== 'shelved' && rows.length > 0 && (operable ? (
           <div className="flex min-h-9 flex-wrap items-center gap-x-3 gap-y-1 border-t border-line bg-subtle px-4 py-1 text-[12px]">
             <span className="font-semibold tabular-nums text-ink-68" aria-live="polite">{t('alarms.selected', { count: selRows.length })}</span>
-            <button type="button" className="btn btn-sm" disabled={ackable.length === 0 || bulkBusy} onClick={bulkAck}>
+            <button
+              type="button"
+              className={`btn btn-sm ${ackable.length > 0 && !bulkBusy ? '!border-blue !bg-blue !text-white hover:brightness-110' : ''}`}
+              disabled={ackable.length === 0 || bulkBusy}
+              onClick={bulkAck}
+            >
               <Icon name="check" size={13} /> {bulkBusy ? t('alx.ackBusy') : t('alx.ackSelected', { count: ackable.length })}
             </button>
+            {visibleUnacked.length > 0 && ackable.length < visibleUnacked.length && (
+              <button
+                type="button"
+                className="rounded px-1.5 py-0.5 font-medium text-blue hover:bg-paper focus-visible:outline-2 focus-visible:outline-blue"
+                onClick={() => setSel(new Set(visibleUnacked.map((a) => String(a.id))))}
+              >
+                {t('alx.selectUnacked', { count: visibleUnacked.length })}
+              </button>
+            )}
             <button type="button" className="rounded px-1 text-ink-68 hover:text-ink focus-visible:outline-2 focus-visible:outline-blue disabled:opacity-40" disabled={sel.size === 0} onClick={() => setSel(new Set())}>{t('common.clear')}</button>
             <span className="hidden text-[11px] text-ink-46 lg:inline">{t('alx.kbdHint')}</span>
             {bulkErr && <span className="text-[var(--color-danger)]" role="alert">{bulkErr}</span>}
@@ -328,8 +365,16 @@ export function AlarmsPage() {
                 <ul className="md:hidden">
                   {buckets.map((b) => (
                     <Fragment key={b.key}>
-                      <li className="border-b border-line bg-subtle px-3 py-1 text-[11px] font-semibold uppercase tracking-wide text-ink-68">
-                        {b.labelKey ? t(b.labelKey) : b.label} · {b.alarms.length}
+                      <li className="border-b border-line bg-subtle">
+                        <button
+                          type="button"
+                          aria-expanded={!collapsed.has(b.key)}
+                          onClick={() => toggleGroup(b.key)}
+                          className="flex min-h-11 w-full items-center gap-2 px-3 py-1 text-left text-[11px] font-semibold uppercase tracking-wide text-ink-68 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue"
+                        >
+                          <span className="text-ink-46" aria-hidden>{collapsed.has(b.key) ? '▶' : '⌄'}</span>
+                          <span>{b.labelKey ? t(b.labelKey) : b.label} · {b.alarms.length}</span>
+                        </button>
                       </li>
                       {!collapsed.has(b.key) && b.alarms.map((a) => {
                         const id = String(a.id);
