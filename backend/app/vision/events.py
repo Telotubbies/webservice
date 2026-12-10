@@ -261,7 +261,7 @@ def _event_json(r, review=None) -> dict:
     return {"id": str(r["id"]), "camera_id": str(r["camera_id"]),
             "rule_id": str(r["rule_id"]) if r["rule_id"] else None,
             "kind": r["kind"], "class_id": r["class_id"], "score": r["score"],
-            "bbox": r["bbox"], "model_version_id": str(r["model_version_id"]) or None,
+            "bbox": r["bbox"], "model_version_id": str(r["model_version_id"]) if r["model_version_id"] else None,
             "has_thumb": r["thumb"] is not None,
             "severity": r["severity"], "blocked_reason": r["blocked_reason"],
             "detail": r["detail"], "fired_at": iso_z(r["fired_at"]),
@@ -371,8 +371,9 @@ async def export_wrong(org: str, request: Request, camera: str | None = None,
                 x, y, w, h = (float(v) for v in bb)
                 z.writestr(f"labels/{name}.txt",
                            f"{remap[label]} {x + w / 2:.6f} {y + h / 2:.6f} {w:.6f} {h:.6f}\n")
-        z.writestr("data.yaml", "nc: %d\nnames: [%s]\n" % (
-            len(class_ids), ", ".join(names.get(c, f"class_{c}") for c in class_ids)))
+        z.writestr("data.yaml", json.dumps({
+            "nc": len(class_ids), "names": [names.get(c, f"class_{c}") for c in class_ids]},
+            ensure_ascii=False))
     buf.seek(0)
     return StreamingResponse(buf, media_type="application/zip", headers={
         "Content-Disposition": 'attachment; filename="vision-review-export.zip"'})
@@ -409,7 +410,7 @@ async def event_thumb(org: str, event: str, request: Request, p=Depends(_user)):
 
 class ReviewIn(BaseModel):
     verdict: Literal["correct", "wrong"]
-    corrected_class_id: int | None = Field(default=None, ge=0, le=9999)
+    corrected_class_id: int | None = Field(default=None, ge=0, le=9999, strict=True)
 
 
 @router.post(_E + "/{event}/review")
@@ -417,6 +418,8 @@ async def review_event(org: str, event: str, body: ReviewIn, request: Request,
                        p=Depends(_user)):
     m = _m()
     org_id = m._v2_org(org, p, m._OPERATE)
+    if p.user_id is None or p.kind == "apikey":
+        raise HTTPException(403, "a user signature is required")
     eid = m._uuid_or_404(event, "event")
     await m._mutation_gate(request, p.user_id)
     async with tenant_tx(m.st(request).pools.app, org_id, p.user_id) as tc:
@@ -444,6 +447,8 @@ class BulkReviewIn(BaseModel):
 async def bulk_review(org: str, body: BulkReviewIn, request: Request, p=Depends(_user)):
     m = _m()
     org_id = m._v2_org(org, p, m._OPERATE)
+    if p.user_id is None or p.kind == "apikey":
+        raise HTTPException(403, "a user signature is required")
     await m._mutation_gate(request, p.user_id)
     async with tenant_tx(m.st(request).pools.app, org_id, p.user_id) as tc:
         res = await tc.execute(

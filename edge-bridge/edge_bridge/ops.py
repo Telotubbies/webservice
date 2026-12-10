@@ -60,6 +60,10 @@ def _expired(deadline: float | None) -> bool:
 
 
 def test_source(payload: dict, deadline: float | None = None) -> dict:
+    sample_max = payload.get("sample_max")
+    if sample_max is not None and (isinstance(sample_max, bool) or not isinstance(sample_max, int)
+                                   or not 1 <= sample_max <= 50):
+        raise OpError("invalid_sample_max")
     source = payload.get("source")
     try:
         ad = _build(source, deadline)
@@ -94,7 +98,7 @@ def test_source(payload: dict, deadline: float | None = None) -> dict:
         return {"ok": False, "detail": "no_tags_to_test", "sample": []}
     prefix = "test."
     sample = [{"path": v.name[len(prefix):].replace(".", "/") if v.name.startswith(prefix)
-               else v.name, "v": v.v, "q": v.q.value} for v in values[:min(int(payload.get("sample_max") or SAMPLE_MAX), 200)]]
+               else v.name, "v": v.v, "q": v.q.value} for v in values[:(sample_max if sample_max is not None else SAMPLE_MAX)]]
     good = sum(1 for v in values if v.q is Quality.GOOD)
     if good == 0:
         return {"ok": False, "detail": getattr(ad, "last_error", None) or "all_reads_bad",
