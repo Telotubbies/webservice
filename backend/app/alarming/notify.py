@@ -662,6 +662,7 @@ async def escalate_sweep(st) -> None:
     """Unacked + unshelved alarm past its policy level's after_minutes ->
     notify that level. An ack stops escalation because state leaves 'active'."""
     for org_id in await active_org_ids(st.pools.system):
+        queued: list = []
         async with tenant_tx(st.pools.app, org_id) as tc:
             policies = await tc.fetch(
                 "SELECT rule_id, levels FROM escalation_policies WHERE enabled")
@@ -688,15 +689,21 @@ async def escalate_sweep(st) -> None:
                            "team_ids": lv.get("team_ids") or []}
                 if lv.get("oncall_team"):
                     targets["oncall_team"] = lv["oncall_team"]
-                await jobs.enqueue(tc.conn, "notify_send", {
+                job_id = await jobs.enqueue(tc.conn, "notify_send", {
                     "org_id": str(org_id), "alarm_id": str(a["id"]),
                     "episode": f"{a['id']}:esc{level}", "event": "escalation",
                     "level": level, "targets": targets}, org_id=org_id)
+                if job_id is not None:
+                    queued.append(job_id)
                 await tc.execute(
                     "UPDATE alarms SET esc_level=$2, esc_level_at=now() WHERE id=$1",
                     a["id"], level)
                 await audit.append(tc, "escalation-sweeper", "alarm.escalated",
                                    {"alarm_id": str(a["id"])}, {"level": level})
+        broker = getattr(st, "broker", None)
+        if broker is not None:
+            for job_id in queued:
+                await jobs.dispatch_job_hint(broker, job_id, "notify_send", org_id=org_id)
 
 
 async def shelve_sweep(st) -> None:
@@ -764,6 +771,7 @@ async def vision_alarm_sweep(st) -> None:
     for c in cams:
         by_org.setdefault(c["org_id"], []).append(c)
     for org_id, org_cams in by_org.items():
+        queued: list = []
         async with tenant_tx(st.pools.app, org_id) as tc:
             active_rows = await tc.fetch(
                 "SELECT DISTINCT episode FROM alarm_notify_state WHERE kind='vision'")
@@ -789,11 +797,13 @@ async def vision_alarm_sweep(st) -> None:
                     ep = f"vision:{cid}:{cond}"
                     if ep in active:
                         continue
-                    await jobs.enqueue(tc.conn, "notify_send", {
+                    job_id = await jobs.enqueue(tc.conn, "notify_send", {
                         "org_id": str(org_id), "event": "vision", "episode": ep,
                         "title": f"[{VISION_SEVERITY[cond]}] camera {cam['name']}: {cond}",
                         "detail": f"Built-in vision alarm '{cond}' raised for camera"
                                   f" {cam['name']} ({cid})."}, org_id=org_id)
+                    if job_id is not None:
+                        queued.append(job_id)
                     await audit.append(tc, "vision-sweeper", "vision.alarm.raised",
                                        {"camera_id": str(cid), "condition": cond})
                 for ep in list(active):
@@ -806,6 +816,10 @@ async def vision_alarm_sweep(st) -> None:
                         "DELETE FROM alarm_notify_state WHERE episode=$1 AND kind='vision'", ep)
                     await audit.append(tc, "vision-sweeper", "vision.alarm.cleared",
                                        {"camera_id": str(cid), "condition": cond})
+        broker = getattr(st, "broker", None)
+        if broker is not None:
+            for job_id in queued:
+                await jobs.dispatch_job_hint(broker, job_id, "notify_send", org_id=org_id)
 
 
 # ── API — channel CRUD / test / delivery log ──

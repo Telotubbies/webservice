@@ -10,7 +10,7 @@ import logging
 import time
 from uuid import UUID
 
-from ..core import config, observability
+from ..core import config, jobs, observability
 from ..core.ratelimit import TieredRateLimiter
 from ..db.context import tenant_tx
 from ..db.util import iso_z, utcnow
@@ -67,16 +67,28 @@ async def record_batch(st, items: list) -> int:
     accepted = 0
     for org_id, batch in by_org.items():
         sent = []
+        hints: list[tuple] = []
         async with tenant_tx(st.pools.system, org_id) as tc:
-            for tag, _o, site_id, v, q, ts, ts_wire in batch:
-                # tag_latest is monotonic: a late/replayed sample never overwrites newer data
-                res = await tc.execute(
-                    "INSERT INTO tag_latest(tag_id, org_id, v, q, ts) VALUES ($1,$2,$3,$4,$5)"
-                    " ON CONFLICT (tag_id) DO UPDATE SET v=excluded.v, q=excluded.q, ts=excluded.ts"
-                    " WHERE tag_latest.ts < excluded.ts",
-                    tag.id, tc.org_id, v, q, ts)
-                await st.alarms.evaluate(tc, tag.id, v, q, ts)
-                sent.append((res.endswith(" 1"), tag, site_id, v, q, ts, ts_wire))
+            try:
+                for tag, _o, site_id, v, q, ts, ts_wire in batch:
+                    # tag_latest is monotonic: a late/replayed sample never overwrites newer data
+                    res = await tc.execute(
+                        "INSERT INTO tag_latest(tag_id, org_id, v, q, ts) VALUES ($1,$2,$3,$4,$5)"
+                        " ON CONFLICT (tag_id) DO UPDATE SET v=excluded.v, q=excluded.q, ts=excluded.ts"
+                        " WHERE tag_latest.ts < excluded.ts",
+                        tag.id, tc.org_id, v, q, ts)
+                    await st.alarms.evaluate(tc, tag.id, v, q, ts)
+                    sent.append((res.endswith(" 1"), tag, site_id, v, q, ts, ts_wire))
+            except BaseException:
+                if hasattr(st.alarms, "pop_hints"):
+                    st.alarms.pop_hints(tc)
+                raise
+            if hasattr(st.alarms, "pop_hints"):
+                hints = st.alarms.pop_hints(tc)
+        broker = getattr(st, "broker", None)
+        if broker is not None:
+            for job_id, kind, oid in hints:
+                await jobs.dispatch_job_hint(broker, job_id, kind, org_id=oid)
         for fresh, tag, site_id, v, q, ts, ts_wire in sent:
             accepted += 1
             st.history_buf.append((tag.id, ts, org_id, v, q, numeric_value(v)))

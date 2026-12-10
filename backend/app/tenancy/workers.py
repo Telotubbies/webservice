@@ -164,6 +164,7 @@ async def webhook_sweep(st) -> int:
 
 async def _sweep_org(st, org_id: UUID, sources: dict[str, str]) -> int:
     n = 0
+    queued: list = []
     async with tenant_tx(st.pools.system, org_id) as tc:
         # webhook_endpoints carries a permissive system_all RLS policy — the
         # org filter below is the ONLY thing keeping org A's sweep off org
@@ -193,10 +194,12 @@ async def _sweep_org(st, org_id: UUID, sources: dict[str, str]) -> int:
                         "INSERT INTO webhook_deliveries(org_id, endpoint_id,"
                         " event) VALUES ($1,$2,$3) RETURNING id",
                         org_id, endpoint_id, event)
-                    await jobs.enqueue(tc, "webhook_deliver", {
+                    job_id = await jobs.enqueue(tc, "webhook_deliver", {
                         "delivery_id": did, "org_id": str(org_id),
                         "event": event, "data": payload},
                         org_id=org_id, max_attempts=8)
+                    if job_id is not None:
+                        queued.append(job_id)
                     n += 1
                 ts, last_id = r["ts"], r["id"]
             if rows:
@@ -206,6 +209,10 @@ async def _sweep_org(st, org_id: UUID, sources: dict[str, str]) -> int:
                     " ON CONFLICT (org_id, source) DO UPDATE"
                     " SET last_ts=EXCLUDED.last_ts, last_id=EXCLUDED.last_id",
                     org_id, event, ts, last_id)
+    broker = getattr(st, "broker", None)
+    if broker is not None:
+        for job_id in queued:
+            await jobs.dispatch_job_hint(broker, job_id, "webhook_deliver", org_id=org_id)
     return n
 
 

@@ -252,7 +252,7 @@ TASK_SPECS: tuple[TaskSpec, ...] = (
     TaskSpec(
         "report_sweep",
         "scheduler",
-        lambda st: _every(60, lambda: report_sweep(st.pools), "report sweep"),
+        lambda st: _every(60, lambda: report_sweep(st.pools, broker=st.broker), "report sweep"),
     ),
 )
 
