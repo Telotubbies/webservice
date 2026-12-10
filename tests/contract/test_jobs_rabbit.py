@@ -175,6 +175,9 @@ def _fake_module(monkeypatch, name: str, **attrs: Any) -> None:
     for k, v in attrs.items():
         setattr(mod, k, v)
     monkeypatch.setitem(sys.modules, name, mod)
+    parent_name, _, child_name = name.rpartition(".")
+    if parent_name and parent_name in sys.modules:
+        monkeypatch.setattr(sys.modules[parent_name], child_name, mod, raising=False)
 
 
 # --- 1. queue_for_kind routing & enqueue signature ---------------------------

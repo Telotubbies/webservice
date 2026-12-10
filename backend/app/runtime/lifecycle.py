@@ -10,6 +10,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from ..core import config
+from ..core.job_consumers import run_job_consumers
 from ..core.observability import RUNTIME
 from ..db.pool import create_pools
 from ..ops.seed import seed
@@ -85,6 +86,8 @@ async def boot_runtime(role: ProcessRole) -> tuple[State, list[asyncio.Task]]:
             log.exception("initial history partitions failed — continuing")
 
     tasks = start_role_tasks(st, role)
+    if role_includes(role, "worker") and broker is not None and broker.enabled:
+        st._job_consumers = await run_job_consumers(st)
     log.info(
         "backend started",
         extra={
@@ -113,6 +116,9 @@ async def shutdown_runtime(
         st.dynsec.stop()
     if hasattr(st.ws, "drain_fanout"):
         await st.ws.drain_fanout()
+    for handle in getattr(st, "_job_consumers", ()):
+        with contextlib.suppress(Exception):
+            await handle.close()
     broker = getattr(st, "broker", None)
     if broker is not None and broker.enabled:
         await broker.close()
