@@ -119,6 +119,7 @@ export function DashboardsPage() {
   });
 
   const create = () => {
+    if (!canWrite) return;
     const d: Dashboard = {
       id: newId(), title: t('dash.untitled'), description: '', preset: 'custom', author: 'you',
       updatedAt: new Date().toISOString(), range: '1h', widgets: [],
@@ -128,6 +129,7 @@ export function DashboardsPage() {
   };
 
   const applyTemplate = (tpl: (typeof DASH_TEMPLATES)[number]) => {
+    if (!canWrite) return;
     const d: Dashboard = {
       id: newId(), title: t(`dash.tpl_${tpl.id}`), description: t(`dash.tpl_${tpl.id}_d`), preset: 'custom',
       author: 'you', updatedAt: new Date().toISOString(), range: tpl.range, widgets: tpl.build(),
@@ -139,9 +141,9 @@ export function DashboardsPage() {
   // "+ New dashboard" in the nav flyout lands here with ?new=1
   const autoNew = useRef(false);
   useEffect(() => {
-    if (sp.get('new') === '1' && !autoNew.current) { autoNew.current = true; create(); }
+    if (sp.get('new') === '1' && canWrite && !autoNew.current) { autoNew.current = true; create(); }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sp]);
+  }, [sp, canWrite]);
 
   const inScope = (d: Dashboard) =>
     preset === 'all' || preset === 'templates'
@@ -216,7 +218,7 @@ export function DashboardsPage() {
                   <p className="mt-1 flex-1 text-[12px] text-ink-68">{t(`dash.tpl_${tpl.id}_d`)}</p>
                   <div className="mt-3 flex items-center justify-between">
                     <span className="text-[11px] text-ink-46">{t('dash.tplWidgets', { count: tpl.build().length })}</span>
-                    <button type="button" className="btn btn-sm" onClick={() => applyTemplate(tpl)}>{t('dash.useTemplate')}</button>
+                    {canWrite && <button type="button" className="btn btn-sm" onClick={() => applyTemplate(tpl)}>{t('dash.useTemplate')}</button>}
                   </div>
                 </li>
               ))}
@@ -230,7 +232,7 @@ export function DashboardsPage() {
                   <tr className="border-b border-line text-left">
                     <th scope="col" className="h-8 w-12 px-3"><span className="sr-only">{t('dash.star')}</span></th>
                     {['colName', 'colPreset', 'colAuthor', 'colWidgets', 'colModified'].map((c) => (
-                      <th key={c} scope="col" className="h-8 px-3 text-[11px] font-semibold uppercase tracking-[1.2px] text-ink-68">{t(`dash.${c}`)}</th>
+                      <th key={c} scope="col" className="h-8 px-3 text-[11px] font-semibold text-ink-68">{t(`dash.${c}`)}</th>
                     ))}
                   </tr>
                 </thead>
@@ -305,6 +307,8 @@ export function DashboardViewPage() {
   const now = useNow();
   const [endMs, setEndMs] = useState<number | null>(null);
   const [overlays, setOverlays] = useState(false);
+  const [viewRange, setViewRange] = useState<RangeKey | null>(null);
+  useEffect(() => { setViewRange(null); }, [id]);
   // Template-var selections live in the URL as ?var_<name>=<value> so Share /
   // reload / saved views round-trip them. Only names the board declares apply;
   // '*'/unknown/invalid values are ignored and never written.
@@ -341,7 +345,17 @@ export function DashboardViewPage() {
   const bottom = Math.max(0, ...dash.widgets.map((w) => w.y + w.h));
   // viewers never get edit affordances — even with a forged ?edit=1 param
   const editable = edit && canWrite;
-  const rangeMs = RANGE_MIN[dash.range] * 60e3;
+  // range switches stay ephemeral in view mode; only edit mode persists to the board
+  const activeRange: RangeKey = editable ? dash.range : (viewRange ?? dash.range);
+  const onRangeChange = (r: RangeKey) => {
+    if (editable) {
+      setViewRange(null);
+      update({ range: r });
+    } else {
+      setViewRange(r);
+    }
+  };
+  const rangeMs = RANGE_MIN[activeRange] * 60e3;
   // rewind step = a quarter of the visible window, ≥ 1 min
   const stepMs = Math.max(60e3, rangeMs / 4);
   const share = () => {
@@ -376,7 +390,7 @@ export function DashboardViewPage() {
               <>
                 <button type="button" className="btn btn-sm btn-ghost" onClick={() => setEditing(makeWidget('timeseries'))}><Plus size={14} aria-hidden /><span className="hidden sm:inline"> {t('dash.addWidget')}</span></button>
                 {dash.preset === 'builtin' && (
-                  <button type="button" className="btn btn-sm btn-ghost" onClick={() => { const s = resetDashboard(dash.id); if (s) update({ widgets: s.widgets, range: s.range }); }}>
+                  <button type="button" className="btn btn-sm btn-ghost" onClick={() => { const s = resetDashboard(dash.id); if (s) { setViewRange(null); update({ widgets: s.widgets, range: s.range }); } }}>
                     <RotateCcw size={14} aria-hidden /><span className="hidden sm:inline"> {t('dash.reset')}</span>
                   </button>
                 )}
@@ -419,7 +433,7 @@ export function DashboardViewPage() {
           </label>
         ))}
         {endMs != null && (
-          <span className="flex items-center gap-1.5 rounded-full border border-[var(--color-caution)]/50 bg-[var(--color-caution-soft)] px-2 py-0.5 text-[11px] font-semibold text-[#8a5a00]">
+          <span className="flex items-center gap-1.5 rounded-full border border-[var(--color-caution)]/50 bg-[var(--color-caution-soft)] px-2 py-0.5 text-[11px] font-semibold text-caution-ink">
             {t('ddb.pausedAt', { t: fmtClock(new Date(endMs).toISOString()) })}
             <button type="button" className="underline" onClick={() => setEndMs(null)}>{t('ddb.resume')}</button>
           </span>
@@ -443,7 +457,7 @@ export function DashboardViewPage() {
             </IconBtn>
           </span>
           <IconBtn label={t('ddb.overlays')} onClick={() => setOverlays((v) => !v)} pressed={overlays}><Layers size={14} /></IconBtn>
-          <Segmented value={dash.range} onChange={(r) => update({ range: r })} label={t('dash.range')}
+          <Segmented value={activeRange} onChange={onRangeChange} label={t('dash.range')}
             options={RANGES.map((r) => ({ value: r, label: t('dash.past', { r }) }))} />
           <button type="button" className="btn btn-sm btn-ghost" onClick={share} title={t('ddb.shareTitle')}>
             <Share2 size={14} aria-hidden /><span className="hidden sm:inline"> {t('ddb.share')}</span>
@@ -505,7 +519,7 @@ export function DashboardViewPage() {
                       {editable && <span className="widget-drag grid h-6 w-5 cursor-move place-items-center text-ink-3" aria-hidden><GripVertical size={14} /></span>}
                       {w.title || autoTitle(w)}
                     </span>}
-                    badge={dash.range}
+                    badge={activeRange}
                     onFullscreen={() => setFull(w)}
                     actions={editable && (
                       <>
@@ -515,7 +529,7 @@ export function DashboardViewPage() {
                       </>
                     )}
                   />
-                  <Panel.Body className="p-2"><WidgetBody w={w} range={dash.range} /></Panel.Body>
+                  <Panel.Body className="p-2"><WidgetBody w={w} range={activeRange} /></Panel.Body>
                 </Panel.Root>
                 )}
               </div>
@@ -526,8 +540,8 @@ export function DashboardViewPage() {
         </div>
       </div>
 
-      {full && <FullWidget w={full} range={dash.range} onClose={() => setFull(null)} />}
-      {editing && <WidgetEditor initial={editing} range={dash.range} onSave={saveWidget} onClose={() => setEditing(null)} />}
+      {full && <FullWidget w={full} range={activeRange} onClose={() => setFull(null)} />}
+      {editing && <WidgetEditor initial={editing} range={activeRange} onSave={saveWidget} onClose={() => setEditing(null)} />}
       {confirmDelete && (
         <Confirm
           title={t('dash.deleteTitle', { name: dash.title })} body={t('dash.deleteBody')} confirm={t('dash.delete')} danger

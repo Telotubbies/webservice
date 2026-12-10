@@ -6,7 +6,7 @@ import { RETIRED_KINDS } from './renderers';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
-import { Bell, BellRing, Camera, ChartNoAxesColumn, ClipboardList, Cpu, Timer, Truck, PanelTop, Layers, ChartBar, LayoutGrid, Heading, ChartColumn, ChartLine, CircleGauge, Activity, Gauge, GitCompareArrows, Hash, ListOrdered, PieChart, Siren, SquareActivity, StickyNote, Table2, TrendingUp, X, type LucideIcon } from 'lucide-react';
+import { Bell, BellRing, Camera, ChartNoAxesColumn, ClipboardList, Cpu, Timer, Truck, PanelTop, Layers, ChartBar, LayoutGrid, Heading, ChartColumn, ChartLine, CircleGauge, Activity, Gauge, GitCompareArrows, Hash, ListOrdered, PieChart, Search, Siren, SquareActivity, StickyNote, Table2, TrendingUp, X, type LucideIcon } from 'lucide-react';
 import { api } from '../../lib/api';
 import { SIGNALS } from '../../lib/plant';
 import { WidgetBody, seriesColor } from './widgets';
@@ -72,7 +72,14 @@ export function WidgetEditor({ initial, range, onSave, onClose }: {
   const dlg = useRef<HTMLDialogElement>(null);
   const [w, setW] = useState<Widget>(initial);
   const [tried, setTried] = useState(false);
+  const [tagQuery, setTagQuery] = useState('');
   const tags = useQuery({ queryKey: ['tags'], queryFn: api.tags, staleTime: 60_000 });
+  const qNorm = tagQuery.trim().toLowerCase();
+  const filteredTags = (tags.data ?? []).filter((g) => {
+    if (!qNorm) return true;
+    const label = SIGNALS[g.name] ? t(SIGNALS[g.name].labelKey).toLowerCase() : '';
+    return g.name.toLowerCase().includes(qNorm) || (g.unit ?? '').toLowerCase().includes(qNorm) || label.includes(qNorm);
+  });
   const set = (p: Partial<Widget>) => setW((cur) => ({ ...cur, ...p }));
   const errs = validate(w);
   const ok = Object.keys(errs).length === 0;
@@ -106,7 +113,7 @@ export function WidgetEditor({ initial, range, onSave, onClose }: {
         <div className="flex min-h-0 flex-1">
           {/* live preview */}
           <section className="flex w-[45%] flex-col border-r border-line bg-subtle p-4" aria-label={t('dash.preview')}>
-            <p className="mb-2 text-[11px] font-semibold uppercase tracking-[1.2px] text-ink-46">{t('dash.preview')}</p>
+            <p className="mb-2 text-[11px] font-semibold text-ink-46">{t('dash.preview')}</p>
             <div className="flex h-[320px] flex-col rounded-[5px] border border-line bg-paper">
               <h3 className="flex h-8 shrink-0 items-center border-b border-line px-3 text-[12px] font-semibold">{w.title || autoTitle(w)}</h3>
               <div className="min-h-0 flex-1 p-3">{ok ? <WidgetBody w={w} range={range} /> : <p className="text-[12px] text-ink-46">{t('dash.previewFix')}</p>}</div>
@@ -138,8 +145,19 @@ export function WidgetEditor({ initial, range, onSave, onClose }: {
                 {usesTags && (
                   <>
                     <p className={field}>{isSingle ? t('dash.metricOne') : t('dash.metricMany', { max: MAX_SERIES })}</p>
+                    <div className="relative mt-1">
+                      <Search size={13} className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-ink-35" aria-hidden />
+                      <input
+                        type="search"
+                        className="input h-7 w-full pl-7 text-[12px]"
+                        value={tagQuery}
+                        onChange={(e) => setTagQuery(e.target.value)}
+                        placeholder={t('tags.search')}
+                        aria-label={t('tags.search')}
+                      />
+                    </div>
                     <div className="mt-1 grid max-h-44 grid-cols-2 gap-1 overflow-y-auto rounded border border-line p-2">
-                      {(tags.data ?? []).map((g) => (
+                      {filteredTags.map((g) => (
                         <label key={g.name} className="flex items-center gap-2 text-[12px]">
                           <input type={isSingle ? 'radio' : 'checkbox'} name="we-tag" checked={w.tags.includes(g.name)} onChange={() => toggleTag(g.name)}
                             disabled={!isSingle && !w.tags.includes(g.name) && w.tags.length >= MAX_SERIES} />
@@ -147,6 +165,9 @@ export function WidgetEditor({ initial, range, onSave, onClose }: {
                           {g.unit && <span className="text-ink-46">{g.unit}</span>}
                         </label>
                       ))}
+                      {filteredTags.length === 0 && qNorm && (
+                        <p className="col-span-2 py-2 text-center text-[12px] text-ink-46">{t('tags.noMatchFiltered')}</p>
+                      )}
                     </div>
                     {err('tags')}
                     <label className={`${field} mt-3`}>{t('ddb.varTag')}
