@@ -14,7 +14,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
 import asyncpg
@@ -603,7 +603,7 @@ async def browse_source(org: str, edge: str, source: str, body: BrowseIn,
 
 
 class ReadNodesIn(BaseModel):
-    node_ids: list[str] = Field(min_length=1, max_length=50)
+    node_ids: list[Annotated[str, Field(min_length=1, max_length=512)]] = Field(min_length=1, max_length=50)
 
 
 @router.post("/api/v1/orgs/{org}/edges/{edge}/sources/{source}/read-nodes")
