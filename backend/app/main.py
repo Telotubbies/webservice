@@ -20,6 +20,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from .alarming import notify
+from .alarming.alarms import RULES_NOTIFY_CHANNEL  # noqa: F401 — compat re-export for alarming.notify
 from .alarming.push import router as push_router
 from .api import routers as api_routers
 from .api.edges import (
