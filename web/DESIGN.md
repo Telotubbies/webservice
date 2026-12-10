@@ -14,7 +14,7 @@ are vissointan originals — no Hex trademarks, fonts, logos, or artwork.
 - Font substitution: PP Formula SemiExtended (proprietary) → Space Grotesk 700;
   Cinetype (proprietary) → IBM Plex Sans; Cinetype Mono → IBM Plex Mono.
 - Texture substitution: proprietary noise webp → inline SVG feTurbulence.
-- Deep pass 2 (scripts/hex-deep.py → ref/hex/deep/): hover-driven mega-menu
+- Deep pass 2 (scripts/dev-tools/hex-deep.py → ref/hex/deep/): hover-driven mega-menu
   captures, 14 gradient sites, 12 keyframes, 175-request network log (all
   third-party trackers — no page API), mobile overlay, band screenshots.
 - Deep pass 3 (hex.tech home, 2025 light theme): paper canvas `#f0edee→#f4f1f2`,

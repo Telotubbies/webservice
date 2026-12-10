@@ -2,6 +2,9 @@
 __pycache__/
 *.py[cod]
 .pytest_cache/
+.coverage
+.cov_*
+htmlcov/
 *.egg-info/
 .venv/
 venv/
@@ -56,3 +59,6 @@ web/.deadcode-quarantine/
 
 # CA private key (kept out of the mounted certs dir)
 infra/ca-private/
+
+# Machine-local MCP server config (contains user-specific absolute paths)
+.mcp.json

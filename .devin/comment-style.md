@@ -10,7 +10,7 @@ explains itself, (b) the file's internal order reads top-to-bottom.
   decision docs (`CONTRACT.v2`, `ADR-*`, `ISA-*`, doc numbers).
 - Write in **this project's own voice**. Describe what the code does for this
   system. Do not claim the code is, follows, or imitates any external product
-  or company. (Exception: files under `SDLC/datadog/` and `scripts/dd-*` are
+  or company. (Exception: files under `SDLC/datadog/` and `scripts/dev-tools/dd-*` are
   design-research tooling — they may describe that purpose honestly.)
 - Complete sentences, initial capital, trailing period. No telegraphic
   fragments.

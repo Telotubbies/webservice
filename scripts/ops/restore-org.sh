@@ -2,7 +2,7 @@
 # Recover ONE organisation from a full dump (option A in docs/data-architecture.md 3.6).
 # Restores the dump into a THROWAWAY database, copies that org's rows out as CSV, drops the
 # scratch database. It never writes to the live `wds` database; loading the CSVs back is a
-# deliberate, reviewed step.      DUMP=backups/wds-<ts>.dump ORG_ID=<uuid> ./scripts/restore-org.sh
+# deliberate, reviewed step.      DUMP=backups/wds-<ts>.dump ORG_ID=<uuid> ./scripts/ops/restore-org.sh
 set -euo pipefail
 DUMP="${DUMP:?set DUMP=path/to/dump}"
 ORG_ID="${ORG_ID:?set ORG_ID=<org uuid>}"

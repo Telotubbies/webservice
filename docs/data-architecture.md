@@ -168,7 +168,7 @@
 | A. restore ทั้งฐานลงเครื่องชั่วคราว แล้วดึง org เดียวด้วย SQL | ไม่ต้องเขียนอะไรใหม่ | ช้า ต้องมีดิสก์เท่าฐาน | ใช้ตอนนี้ เขียนเป็น runbook |
 | B. export ราย org เป็นไฟล์ (ขยาย `_EXPORT_QUERIES`) แล้ว import กลับ | ย้าย org ข้ามเครื่องได้ | ต้องเขียน importer, ต้องจัดลำดับตาม FK | ทำใน F20 ถ้าลูกค้าต้องการ |
 
-proposed ขั้นต่ำ: คำสั่ง `scripts/restore-org.sh <org_id>` ตามทางเลือก A และบันทึกวิธีใน `DEPLOY.md` (ไฟล์นั้นเป็นของ F15) กับงานทดสอบ restore จริงอย่างน้อยหนึ่งครั้งก่อนบอกว่ามี backup
+proposed ขั้นต่ำ: คำสั่ง `scripts/ops/restore-org.sh <org_id>` ตามทางเลือก A และบันทึกวิธีใน `DEPLOY.md` (ไฟล์นั้นเป็นของ F15) กับงานทดสอบ restore จริงอย่างน้อยหนึ่งครั้งก่อนบอกว่ามี backup
 
 ### 3.7 ลบและส่งออกเมื่อ tenant ออก
 
@@ -567,7 +567,7 @@ ALTER TABLE sites ADD COLUMN data_origin text NOT NULL DEFAULT 'production'
 
 ### F20 วงจรชีวิตข้อมูลและ retention (L)
 
-- **เป็นเจ้าของ:** `backend/app/lifecycle/` (ไฟล์ใหม่: `policy.py`, `archive.py`, `export_manifest.py`, `restore_org.py`), `scripts/restore-org.sh`, `backend/tests/lifecycle/`, `web/src/features/lifecycle/` (หน้าตั้งค่า retention/ดู archive), migration `0069` (retention_policy, archive_manifest, `sites.data_origin`, `usage_daily`)
+- **เป็นเจ้าของ:** `backend/app/lifecycle/` (ไฟล์ใหม่: `policy.py`, `archive.py`, `export_manifest.py`, `restore_org.py`), `scripts/ops/restore-org.sh`, `backend/tests/lifecycle/`, `web/src/features/lifecycle/` (หน้าตั้งค่า retention/ดู archive), migration `0069` (retention_policy, archive_manifest, `sites.data_origin`, `usage_daily`)
 - **ต้องให้ผู้ประสานงานแก้:** `backend/app/main.py` (เพิ่ม job), `backend/app/tenancy/plans.py` (ถ้า F14 ยังถือไฟล์ ให้ F20 เสนอ diff ใน "บันทึกการเชื่อมต่อ" แทนแก้เอง), `backend/app/tenancy/workers.py` (`_EXPORT_QUERIES`, ไฟล์ของ tenancy ไม่มีเจ้าของใน gap-plan จึงให้ประสานงานตัดสิน)
 - **สกิล:** `engineering:system-design`, `engineering:architecture`, `engineering:deploy-checklist`, `test-driven-development`, `security-review`, `ponytail`
 - **งาน**
@@ -577,7 +577,7 @@ ALTER TABLE sites ADD COLUMN data_origin text NOT NULL DEFAULT 'production'
   - [ ] เทสต์ "ตารางที่มี `org_id` ต้องถูกส่งออกหรือประกาศยกเว้น" ตามข้อ 3.7 และเพิ่มตารางที่ขาด
   - [ ] export telemetry เป็น CSV รายเดือน แทน limit 1,000,000 แถว และใส่ `manifest.json`
   - [ ] `sites.data_origin` + ตั้งค่าจาก seed และ `adapter` + กฎใน export (ข้อ 6.5)
-  - [ ] `scripts/restore-org.sh` ตามทางเลือก A (ข้อ 3.6) และซ้อม restore จริงหนึ่งครั้งแล้วบันทึกผล
+  - [ ] `scripts/ops/restore-org.sh` ตามทางเลือก A (ข้อ 3.6) และซ้อม restore จริงหนึ่งครั้งแล้วบันทึกผล
   - [ ] `usage_daily` สำหรับ metering (ประสานกับ F14 เรื่อง ingest metric)
   - [ ] เทสต์ contract ชื่อ tag ระหว่าง `/tags`, `/query`, `/trends` (ข้อ 6.2) ถ้า F13 ยังไม่แตะ
 - **เสร็จเมื่อ:** มีนโยบายลบครบทุก data class พร้อมเทสต์ partition ที่ถูกลบมี archive ที่อ่านกลับได้ zip ส่งออกครบทุกตารางของ org ตาม manifest ซ้อม restore org หนึ่งตัวสำเร็จ และ site demo ไม่อยู่ใน export ค่าเริ่มต้น

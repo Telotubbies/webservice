@@ -3,7 +3,7 @@
 # exits non-zero if any check fails. Never writes anything.
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$ROOT"
 
 SECRETS_DIR="${SECRETS_DIR:-$ROOT/infra/secrets}"

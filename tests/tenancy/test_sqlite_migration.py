@@ -1,4 +1,4 @@
-"""scripts/migrate_sqlite_to_pg.py gate (doc 18 §3): dry-run, real import into a
+"""scripts/ops/migrate_sqlite_to_pg.py gate (doc 18 §3): dry-run, real import into a
 scratch org, idempotent re-run, audit genesis + chain intact. Runs as wds_app —
 the script gets no privileges the API doesn't have.
 """
@@ -19,7 +19,7 @@ pytestmark = pytest.mark.db
 from tenancy.conftest import APP_DSN, SYSTEM_DSN, make_pools, run
 
 REPO = Path(__file__).resolve().parents[2]
-SCRIPT = REPO / "scripts" / "migrate_sqlite_to_pg.py"
+SCRIPT = REPO / "scripts" / "ops" / "migrate_sqlite_to_pg.py"
 
 
 def _fixture_db(path: Path) -> None:

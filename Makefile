@@ -88,10 +88,10 @@ security-audit: ## pip-audit / trivy / gitleaks when installed
 	./scripts/security/audit.sh
 
 preflight: ## check secrets, certs and .env exist before a deploy (read-only)
-	./scripts/deploy-preflight.sh
+	./scripts/ops/deploy-preflight.sh
 
 restore-drill: ## restore DUMP=... into a throwaway database, count rows, drop it (never touches wds)
-	DUMP=$(DUMP) ./scripts/restore-drill.sh
+	DUMP=$(DUMP) ./scripts/ops/restore-drill.sh
 
 verify-audit: ## recompute every org's audit hash chain; non-zero exit on a break
 	$(COMPOSE) exec -T backend python -m app.db.audit_cli
@@ -142,7 +142,7 @@ restore: ## restore make backup output: `RESTORE_CONFIRM=1 make restore DUMP=bac
 	@echo "== restore complete"
 
 migrate-sqlite: ## one-time v1 SQLite→Postgres import (doc 18 §3): make migrate-sqlite [SQLITE=backend/data/app.db] [DRY=1] [DSN=…]
-	$(PY) scripts/migrate_sqlite_to_pg.py --sqlite "$(SQLITE)" \
+	$(PY) scripts/ops/migrate_sqlite_to_pg.py --sqlite "$(SQLITE)" \
 	  $(if $(DRY),--dry-run) $(if $(DSN),--dsn "$(DSN)") $(if $(ORG),--org-id "$(ORG)")
 
 idp: ## sync the Keycloak `google`/`microsoft` IdPs with *_CLIENT_ID/SECRET (removed when unset)
@@ -179,7 +179,7 @@ web-build: ## frontend typecheck + production bundle
 	cd web && bun run build
 
 psql: ## psql shell in the dev postgres container (PG_CONTAINER / PG_USER to override)
-	@PG_TTY=1 sh scripts/psql.sh
+	@PG_TTY=1 sh scripts/ops/psql.sh
 
 e2e-smoke: ## browser smoke vs web dev server + mock API (needs python playwright + Edge)
 	$(PY) -I tests/e2e/smoke.py

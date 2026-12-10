@@ -1,7 +1,7 @@
 """Download all asset URLs collected by dd-assets.js into ref/datadog/assets/.
 Also dump every inline SVG from *-icons.json into assets/icons/ as .svg files.
 
-Usage: py -3.12 scripts/dd-download.py
+Usage: py -3.12 scripts/dev-tools/dd-download.py
 """
 import hashlib
 import json
@@ -9,7 +9,7 @@ import re
 import urllib.request
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]
 LIVE = ROOT / "ref/datadog/live"
 OUT = ROOT / "ref/datadog/assets"
 IMG_OUT = OUT / "img"
