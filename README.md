@@ -1,30 +1,41 @@
 # webservice — industrial dashboard
 
-Edge → MQTT(TLS+dynsec) → FastAPI → React pipeline for a simulated sorting
-line (Factory I/O-style). One edge node (`edge1`) on site `plant1` publishes
-UNS-shaped telemetry on `v2/{org}/{site}/{edge}/…` topics; the backend
-persists it (Postgres + RLS), serves REST + a live WebSocket behind Keycloak
-OIDC, and runs the alarm, insight + command-lifecycle engines; the web UI is
-a dense Datadog/Grafana-grade ops console behind a sign-in wall.
+Edge → MQTT (TLS + dynsec) → FastAPI (3-process split) + RabbitMQ → React pipeline for a simulated sorting line (Factory I/O-style). Edge gateways publish UNS-shaped telemetry on `v2/{org}/{site}/{edge}/…` topics; the backend persists it in Postgres (with RLS), fans out live WebSocket updates and background jobs via RabbitMQ quorum queues, serves REST/WS behind Keycloak OIDC, and runs the alarm, insight, and command-lifecycle engines behind a Datadog/Grafana-grade ops console.
 
 ```
-edge-bridge ──MQTT 8883/TLS──> mosquitto ──> backend ──REST/WS──> web (nginx)
-    (sim/modbus,     (dynsec per-identity   (ingest, Postgres+RLS, (React,
-     QoS1, heartbeat) ACLs, loopback)        alarms, OIDC verify)    uPlot)
- <──cmd / cmd-resp───────────────┘                │
-        Keycloak (OIDC realm `wds`, PKCE) ────────┘
+edge-bridge ──MQTT 8883/TLS──> mosquitto ──> backend-worker ──> postgres (RLS)
+    (sim/modbus,     (dynsec per-identity        │    ▲              │
+     QoS1, heartbeat) ACLs)                      ▼    │              ▼
+ <──cmd / cmd-resp───────────────┘           rabbitmq (quorum)  backend (api) ──REST/WS──> web (nginx)
+                                                 │                   │                    (React, uPlot)
+        backend-scheduler (singleton) ───────────┴──> postgres       └── Keycloak (OIDC realm `wds`)
 ```
 
-| service | build | host port | role |
-|---|---|---|---|
-| postgres | `postgres:16-alpine` | — (compose-net only) | system of record — RLS tenancy (`wds_app`/`wds_system`/`wds_owner` roles); test overlay publishes `127.0.0.1:5433` |
-| mosquitto | `eclipse-mosquitto:2` | `127.0.0.1:8883` | broker — TLS only, dynamic-security plugin (per-identity ACLs); plaintext 1883 exists only under the test overlay |
-| keycloak | `quay.io/keycloak/keycloak:26.4` | `127.0.0.1:8080` | IdP — realm `wds`, public PKCE client `wds-web`, `wds-api` audience, back-channel logout |
-| edge-bridge | `edge-bridge/` | — | adapter (sim, modbus-ready) → telemetry + command handler |
-| backend | `backend/` | `127.0.0.1:8000` | FastAPI: `/api`, `/ws`, Postgres+RLS, alarm/insight/command engines, dynsec reconciler |
-| web | `web/` | `127.0.0.1:5173` | React SPA behind nginx (proxies `/api`, `/ws`, `/realms/`) |
+In dev (`docker-compose.yml`), `backend` defaults to `WDS_PROCESS_ROLE=all` (opt-in `--profile split` adds `backend-worker` and `backend-scheduler`). In production (`docker-compose.prod.yml`), the backend runs split across `api`, `worker`, and singleton `scheduler`.
 
-## Quickstart
+| Service | Build / Image | Dev host port | Prod exposure | Role |
+| --- | --- | --- | --- | --- |
+| `postgres` | `postgres:16-alpine` | — (`5433` in test) | Internal | System of record — RLS tenancy (`wds_app`/`wds_system`/`wds_owner`) |
+| `mosquitto` | `eclipse-mosquitto:2` | `127.0.0.1:8883` | Public `8883` (TLS) | OT MQTT broker — TLS only, dynamic-security per-identity ACLs |
+| `rabbitmq` | `rabbitmq:4.0.7-management-alpine` | `127.0.0.1:15672` (UI) | Internal `5672` only | Enterprise broker — `wds.events` WS fan-out, `wds.jobs` quorum queues, `wds.dlq` |
+| `keycloak` | `quay.io/keycloak/keycloak:26.4` | `127.0.0.1:8080` | Internal | OIDC IdP — realm `wds`, public PKCE `wds-web`, `wds-api` audience |
+| `backend` | `backend/` (`api` / `all`) | `127.0.0.1:8000` | Internal | FastAPI REST + `/ws`, OIDC verify, WS fan-out consumer |
+| `backend-worker` | `backend/` (`worker`) | — | Internal | MQTT ingest, dynsec reconciler, RabbitMQ job consumers |
+| `backend-scheduler` | `backend/` (`scheduler`) | — | Internal (1 replica) | Rollups, monthly partitions, retention/alarm/export sweeps, insights |
+| `edge-bridge` | `edge-bridge/` | — | `--profile demo` only | OT adapter (sim, modbus-ready) → telemetry + command handler |
+| `web` | `web/` | `127.0.0.1:5173` | Internal `:80` (proxy) | React SPA behind nginx (proxies `/api`, `/ws`, `/realms/wds/`) |
+| `backup` | `infra/backup` | — | Prod overlay | Scheduled `pg_dump -Fc` to S3 with retention |
+
+## Documentation
+
+- [DEPLOY.md](DEPLOY.md) — Production deployment, upgrade, backup/restore, and rollback guide
+- [docs/PRE-DEPLOY-CHECKLIST.md](docs/PRE-DEPLOY-CHECKLIST.md) — Executive pre-deploy checklist, system map, and go/no-go gate
+- [docs/architecture-enterprise.md](docs/architecture-enterprise.md) — 3-process backend split, RabbitMQ topology, Postgres RLS/outbox, secret handling
+- [docs/db-operations.md](docs/db-operations.md) — Database schema, migrations, RLS roles, and backup/restore runbook
+- [CONTRACT.v2.md](CONTRACT.v2.md) — Multi-tenant API, topic, and OIDC contract ([CONTRACT.md](CONTRACT.md) for v1)
+- [SDLC.md](SDLC.md) — Full SDLC design doc index
+
+## Quickstart (Local Dev)
 
 ```bash
 cp .env.example .env       # optional — defaults work out of the box
@@ -34,69 +45,41 @@ make seed-dev              # dev only: realm test users + demo org memberships
 open http://localhost:5173
 ```
 
-The UI opens on a **sign-in wall** — anonymous access is removed (v4 T5).
-Sign in with SSO (Keycloak): `admin@demo`, `operator@demo`, or
-`viewer@demo`, password `KC_DEMO_PASSWORD` (default `kc-demo-pass`).
-A dev-token path also exists under `APP_ENV=dev` only: `demo-operator`
-(full control) / `demo-viewer` (read-only) — it is compiled out under any
-other `APP_ENV`.
+The UI opens on a **sign-in wall** — anonymous access is disabled. Sign in via Keycloak with `admin@demo`, `operator@demo`, or `viewer@demo` (password `KC_DEMO_PASSWORD`, dev default `kc-demo-pass`). Under `APP_ENV=dev` only, dev tokens (`demo-operator` / `demo-viewer`) are also accepted; they are disabled under any other `APP_ENV`.
 
-## Commands
+## Commands & Ops
 
-`make` lists everything: `up` `up-test` `down` `ps` `logs` `build` `clean`
-`secrets` `secrets-check` `certs` `seed-dev` `test-contract` `test-db`
-`test-integration` `test-security` `uat` `web-build` `migrate`
-`verify-audit` `backup` `restore` `migrate-sqlite`
+Run `make` with no arguments to list all targets: `up`, `up-test`, `down`, `ps`, `logs`, `build`, `clean`, `secrets`, `secrets-check`, `certs`, `seed-dev`, `preflight`, `test-contract`, `test-db`, `test-integration`, `test-security`, `secret-scan`, `check-pins`, `uat`, `web-build`, `migrate`, `verify-audit`, `backup`, `restore`, `restore-drill`, `psql`, `migrate-sqlite`.
 
-Ops (doc 18): `make backup` → timestamped `pg_dump -Fc` into `backups/`;
-`make restore DUMP=backups/wds-….dump` drops+recreates `wds` and re-verifies
-the audit chain (`verify-audit`). `make migrate-sqlite SQLITE=<app.db> [DRY=1]`
-imports a v1 SQLite database into Postgres for a target org
-(`scripts/ops/migrate_sqlite_to_pg.py`, doc 18 §3 — idempotent, `--dry-run`
-reports row counts).
+Operational scripts live in `scripts/ops/`:
 
-Prod posture (v4 T7): `APP_ENV` defaults to `dev` for DX — a production
-deploy MUST set `APP_ENV=prod`, which fails fast when any required env is
-missing or still holds a dev-default secret (see `.env.example`). All
-secrets are file-mounted under `infra/secrets/` — `docker inspect` shows
-paths only, never values. Postgres/Keycloak secret files are invisible to
-the backend, so prod bring-up must also run `make secrets-check` (auto-run
-by `make up` when `APP_ENV=prod`) — it fails while any file still holds a
-documented dev default. A production Keycloak realm must also disable
-`directAccessGrantsEnabled` on `wds-web` — it is on in the dev/test realm
-only because the test harness mints JWTs through the direct grant (see the
-`wds-web` description in `infra/keycloak/realm-wds.json`).
+- `scripts/ops/deploy-preflight.sh` (`make preflight`) — read-only pre-deploy PASS/FAIL check (secrets, dev-defaults, certs, `ca.key`, compose config, Alembic head, disk, backup age)
+- `scripts/ops/restore-drill.sh` (`make restore-drill DUMP=...`) — restores a dump into a throwaway DB, verifies row counts, and drops it
+- `scripts/ops/restore-org.sh` — single-organisation restore helper
+- `scripts/ops/psql.sh` (`make psql`) — interactive Postgres shell into the compose DB
+- `scripts/ops/migrate_sqlite_to_pg.py` (`make migrate-sqlite SQLITE=<app.db> [DRY=1]`) — idempotent v1 SQLite → Postgres import
+
+## Production Posture
+
+`APP_ENV` defaults to `dev` for local DX; any production deploy **must** set `APP_ENV=prod`. At import time, `backend/app/core/config.py` fails fast if any required OIDC, CORS/`ALLOWED_ORIGINS`, DB, MQTT, Keycloak, `DATA_SOURCE_KEY_FILE`, or RabbitMQ (`RABBITMQ_URL`/`RABBITMQ_PASSWORD_FILE`) setting is missing, unreadable, wildcarded, or still holds a dev-default password (such as `wds-dev-pass` or `app-dev-pass`).
+
+All credentials are file-mounted at `/run/secrets/*` so `docker inspect` never exposes values. Before deploying, run `APP_ENV=prod make secrets-check` and `make preflight`, and disable `directAccessGrantsEnabled` on Keycloak client `wds-web` (see [docs/PRE-DEPLOY-CHECKLIST.md](docs/PRE-DEPLOY-CHECKLIST.md)).
 
 ## Layout
 
 ```
-CONTRACT.md    v1 binding contract (topics, payloads, REST, WS, lifecycle)
-CONTRACT.v2.md v2 multi-tenant contract — orgs/sites/edges, admin API, OIDC
-docker-compose.yml + docker-compose.test.yml
-infra/         mosquitto conf + dynsec policy, TLS certs, keycloak realm,
-               postgres init, secrets generator
-backend/       FastAPI service — app/, alarm_rules.yaml, Dockerfile
-edge-bridge/   OT adapter — edge_bridge/, tags.yaml (canonical tag registry)
-web/           React+Vite SPA — bun.lock is the canonical lockfile
-tests/         contract + integration + security + e2e browser UAT
-SDLC.md        SDLC doc index
-SDLC/industrial-dashboard/  design docs 00–20 (incl. AWS target architecture,
-               ADRs 12–14, doc 17 MQTT security, doc 18 ops)
+DEPLOY.md                production deploy, upgrade, backup/restore, rollback
+docker-compose.yml       base dev stack (+ .prod.yml, .test.yml, .garage.yml)
+backend/                 FastAPI service — app/ (api/worker/scheduler), migrations/, alarm_rules.yaml
+edge-bridge/             OT adapter — edge_bridge/, tags.yaml (canonical tag registry)
+web/                     React+Vite SPA — bun.lock is the canonical lockfile
+infra/                   mosquitto conf + dynsec policy, TLS certs, keycloak realm, postgres init, backup
+scripts/ops/             deploy-preflight, restore-drill, restore-org, psql, sqlite migration
+scripts/security/        secret_scan.py, check_pins.py, audit.sh
+docs/                    PRE-DEPLOY-CHECKLIST.md, architecture-enterprise.md, db-operations.md, ADRs
+tests/                   contract + tenancy/DB + integration + security + e2e browser UAT
 ```
 
 ## Config
 
-`edge-bridge/tags.yaml` is the single source of truth for the tag
-registry — edge reads it to publish, backend mounts it read-only to seed
-`tags` (falls back to its built-in copy when run standalone). Alarm rules
-live in `backend/alarm_rules.yaml` (DB-administered CRUD overrides under
-`/api/v1/orgs/{org}/sites/{site}/alarm-rules`).
-
-## Status
-
-v4 enterprise stack shipped: Postgres+RLS multi-tenancy, Keycloak OIDC,
-MQTT TLS+dynsec, REST/WS authorization + Origin gates, contract /
-integration / security / UAT suites green. Remaining pre-AWS entry criteria
-are tracked in `SDLC/industrial-dashboard/15-uat-signoff.md` (production
-IdP + realm hardening, per-device IoT policies, TimescaleDB, vision feed,
-PLC adapter).
+`edge-bridge/tags.yaml` is the single source of truth for the tag registry (mounted read-only into the backend). Alarm rules live in `backend/alarm_rules.yaml` with DB-administered overrides under `/api/v1/orgs/{org}/sites/{site}/alarm-rules`.
