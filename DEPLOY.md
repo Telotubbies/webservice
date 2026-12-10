@@ -4,27 +4,53 @@ Written from the compose files and scripts in this repo. The prod overlay
 parses (`docker compose ... config` exits 0); a full deploy on a real host has
 not been run yet, so treat the first one as a rehearsal.
 
-## 1. Prerequisites
+## 1. Architecture and prerequisites
+
+Production (`docker-compose.prod.yml`) runs a 3-process backend split backed by
+Postgres, Keycloak, Mosquitto (MQTT/TLS for edge gateways), and RabbitMQ
+(enterprise async messaging: Quorum queues, DLX, WebSocket fan-out):
+
+- `backend` (`WDS_PROCESS_ROLE=api`) — HTTP API and WebSockets (behind `web` nginx).
+- `backend-worker` (`WDS_PROCESS_ROLE=worker`) — MQTT ingest, dynsec reconciler, async job consumers.
+- `backend-scheduler` (`WDS_PROCESS_ROLE=scheduler`, `replicas: 1`) — rollups, sweeps, retention, syncs.
+- `rabbitmq` — internal AMQP only (`5672`); management UI port is never published in prod.
+- `web` — nginx serving the SPA and proxying `/api/`, `/ws`, and `/realms/wds/`; blocks `/metrics`, `/readyz`, `/healthz`, `/docs`, `/redoc`, `/openapi.json`.
+- `backup` — periodic `pg_dump -Fc` to S3.
+- One-shots on deploy: `migrate` (Alembic as `wds_owner`) and `kc-sync` (Keycloak client + IdP sync).
+- The demo `edge-bridge` only starts with `--profile demo`.
+
+Prerequisites:
 
 - A Linux host with Docker Compose v2 and `make`.
 - DNS: `console.<domain>` -> the host's HTTPS proxy (Traefik/Dokploy, TLS ends
   there, target service `web` port 80); `mqtt.<domain>` -> the host, TCP 8883.
 - An S3-compatible bucket for backups (`deploy/garage/` has a Garage setup).
 
-## 2. Configure
+## 2. Configure and preflight
 
 ```bash
 cp .env.prod.example .env      # fill every <...>; PUBLIC_URL=https://console.<domain>
 PROD=1 SECRETS_DIR=../files/secrets ./infra/gen-secrets.sh
 MQTT_PUBLIC_HOST=mqtt.<domain> CERTS_DIR=../files/certs ./infra/gen-certs.sh
-SECRETS_DIR=../files/secrets make secrets-check   # must pass: no dev defaults left
-SECRETS_DIR=../files/secrets CERTS_DIR=../files/certs make preflight   # every secret, cert and .env value present
+# Populate S3 backup credentials in $SECRETS_DIR/backup_s3_key_id and backup_s3_secret
+APP_ENV=prod SECRETS_DIR=../files/secrets make secrets-check
+SECRETS_DIR=../files/secrets CERTS_DIR=../files/certs ./scripts/ops/deploy-preflight.sh
 ```
 
-Secrets are files mounted at `/run/secrets/*`, never environment variables.
-Keep `SECRETS_DIR` and `CERTS_DIR` outside the git checkout. The CA private key is written
-to `CA_KEY_DIR` (default `<CERTS_DIR>/../ca-private`, mode 0600), never into the mounted
-certs directory; backend and gateway containers mount `ca.crt` only. Keep `ca.key` offline.
+Secrets are files mounted at `/run/secrets/*`, never environment variables
+(including `rabbitmq_pw` at `/run/secrets/rabbitmq_pw` for RabbitMQ and all
+three backend processes). Keep `SECRETS_DIR` and `CERTS_DIR` outside the git
+checkout. The CA private key is written to `CA_KEY_DIR` (default
+`<CERTS_DIR>/../ca-private`, mode 0600), never into the mounted certs
+directory; backend and gateway containers mount `ca.crt` only. Keep `ca.key`
+offline.
+
+`scripts/ops/deploy-preflight.sh` (also runnable via `make preflight`) is
+read-only and fails if any required secret (including `rabbitmq_pw`) is missing
+or holds a dev default, certs are missing or contain `ca.key`, compose config
+fails, Alembic head drifts, disk space is below 1 GiB, or the latest backup is
+missing/stale (>26 h; on a brand-new host take an initial `make backup` after
+first boot).
 
 ## 3. Deploy
 
@@ -32,60 +58,80 @@ certs directory; backend and gateway containers mount `ca.crt` only. Keep `ca.ke
 docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build --wait
 ```
 
-Order is enforced by healthchecks: postgres -> `migrate` (Alembic as
-`wds_owner`) -> backend. `kc-sync` points the Keycloak `wds-web` client at
-`PUBLIC_URL` and syncs the Google IdP on every deploy. The demo
-`edge-bridge` only starts with `--profile demo`.
+Order is enforced by healthchecks: `postgres` -> `migrate` (Alembic as
+`wds_owner`) + `keycloak` + `mosquitto` + `rabbitmq` -> `backend`,
+`backend-worker`, `backend-scheduler` -> `kc-sync` -> `web`.
 
 ## 4. Verify
 
 ```bash
 curl -fsS https://console.<domain>/api/health
-docker compose ps            # backend + keycloak + mosquitto healthy, migrate/kc-sync exited 0
+docker compose -f docker-compose.yml -f docker-compose.prod.yml ps
+# postgres, keycloak, mosquitto, rabbitmq, backend, web healthy;
+# backend-worker, backend-scheduler, backup running; migrate & kc-sync exited 0
 make verify-audit            # recomputes every org's audit hash chain
 ```
 
 Then sign in, create an organisation, enroll a gateway and confirm live values.
 
-## 5. Backup and restore
+## 5. Backup and restore drill
 
 The `backup` service dumps to S3 every `BACKUP_INTERVAL_S` (default 24 h) and
-keeps `BACKUP_KEEP_DAYS` (default 30).
+keeps `BACKUP_KEEP_DAYS` (default 30). A failed dump never triggers the
+retention sweep, so old backups are kept until a run succeeds.
 
 ```bash
 make backup                                              # manual pg_dump -Fc into backups/
-RESTORE_CONFIRM=1 make restore DUMP=backups/wds-<ts>.dump
-make verify-audit                                        # always run after a restore
+DUMP=backups/wds-<ts>.dump ./scripts/ops/restore-drill.sh        # dry-run plan
+DUMP=backups/wds-<ts>.dump ./scripts/ops/restore-drill.sh --yes  # throwaway Postgres restore + alembic current + row counts + cleanup
 ```
 
-A failed dump never triggers the retention sweep, so old backups are kept until a run succeeds.
-Prove a dump is usable without touching live data:
+`scripts/ops/restore-drill.sh` (also wired as `make restore-drill` for dry-run)
+never touches the live `wds` database or compose volumes. Practise a full
+restore drill before onboarding the first customer.
+
+To restore into the live database (destructive — stop all backend writers first
+in production):
 
 ```bash
-make restore-drill DUMP=backups/wds-<ts>.dump   # restores into a throwaway DB, counts rows, drops it
+docker compose -f docker-compose.yml -f docker-compose.prod.yml stop backend backend-worker backend-scheduler
+RESTORE_CONFIRM=1 make restore DUMP=backups/wds-<ts>.dump
+docker compose -f docker-compose.yml -f docker-compose.prod.yml start backend-worker backend-scheduler
+make verify-audit                                        # always run after a restore
 ```
-
-Practise a full restore into a scratch environment before the first customer.
 
 ## 6. Upgrade and rollback
 
 ```bash
 git pull
-make migrate                 # pg_dump first, then alembic upgrade head
+SECRETS_DIR=../files/secrets CERTS_DIR=../files/certs ./scripts/ops/deploy-preflight.sh
+make migrate                 # pg_dump into backups/pre-migrate-<ts>.dump first, then alembic upgrade head
 docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build --wait
+make verify-audit
 ```
 
-Rollback = redeploy the previous revision and restore the pre-migrate dump.
-Migration downgrades are not a data-recovery path. Never edit an applied
-migration; add a new revision (ADR-0001).
+**Rollback** (migration downgrades are not a data-recovery path; never edit an
+applied migration — add a new revision, ADR-0001):
+
+```bash
+# 1. Stop writers and switch back to the previous known-good revision
+docker compose -f docker-compose.yml -f docker-compose.prod.yml stop backend backend-worker backend-scheduler
+git checkout <previous-tag-or-sha>
+# 2. If the failed upgrade ran a schema migration, restore the pre-migrate dump
+RESTORE_CONFIRM=1 make restore DUMP=backups/pre-migrate-<ts>.dump
+# 3. Redeploy and verify
+docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build --wait
+curl -fsS https://console.<domain>/api/health
+make verify-audit
+```
 
 **Migration 0052 (historian)** rewrites `tag_history` into monthly partitions and
 copies every row, so it takes about a minute per few million samples and needs
 the free disk space of the table once more while it runs. It has no downgrade:
 the dump `make migrate` takes first is the way back. Postgres image and volume
-are unchanged (ADR-0002). Afterwards the backend refreshes the 1-minute and
-1-hour rollups every `ROLLUP_REFRESH_S` seconds (default 60) and creates the next
-three months of partitions at start-up and daily.
+are unchanged (ADR-0002). Afterwards `backend-scheduler` refreshes the 1-minute
+and 1-hour rollups every `ROLLUP_REFRESH_S` seconds (default 60) and creates
+the next three months of partitions at start-up and daily.
 
 ## 7. Not covered here
 
