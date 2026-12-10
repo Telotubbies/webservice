@@ -127,6 +127,8 @@ export function UsersPage() {
               ) : memberItems.length === 0 ? (
                 <EmptyState title={t('admin.noMembers')} />
               ) : (
+                /* relative on Table's own box (not this wrapper): the sr-only actions
+                   header must not widen the page nor the wrapper's own scroll range */
                 <div className="admin-table overflow-x-auto">
                   <Table head={[t('admin.colUser'), t('admin.colRole'), t('admin.colStatus'), <span key="a" className="sr-only">{t('access.colActions')}</span>]}>
                     {memberItems.map((m) => {
