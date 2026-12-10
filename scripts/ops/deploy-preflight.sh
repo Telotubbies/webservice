@@ -18,6 +18,7 @@ required_secrets=(
   pg_super_pw wds_owner_pw wds_app_pw wds_system_pw
   kc_admin_pw kc_demo_pw svc_backend_pw svc_dynsec_admin_pw
   edge_bootstrap_user edge_bootstrap_pw data_source_key
+  rabbitmq_pw
 )
 
 fail=0
@@ -47,6 +48,34 @@ check_secret_files() {
     return 1
   fi
   [[ -d "$SECRETS_DIR" ]]
+}
+
+check_no_dev_default_secrets() {
+  # Enforce non-default passwords on prod deploys (APP_ENV=prod or PUBLIC_URL set).
+  if [[ "${APP_ENV:-dev}" != "prod" && -z "${PUBLIC_URL:-}" ]]; then
+    return 0
+  fi
+  local pair f def bad=()
+  for pair in \
+    "pg_super_pw:postgres-dev-pass" \
+    "wds_owner_pw:owner-dev-pass" \
+    "wds_app_pw:app-dev-pass" \
+    "wds_system_pw:system-dev-pass" \
+    "kc_admin_pw:admin-dev-pass" \
+    "kc_demo_pw:kc-demo-pass" \
+    "kc_db_pw:kc-db-dev-pass" \
+    "rabbitmq_pw:wds-dev-pass"; do
+    f="${pair%%:*}"
+    def="${pair#*:}"
+    if [[ -f "$SECRETS_DIR/$f" ]] && [[ "$(cat "$SECRETS_DIR/$f")" == "$def" ]]; then
+      bad+=("$f")
+    fi
+  done
+  if (( ${#bad[@]} > 0 )); then
+    echo "dev-default secrets present in prod: ${bad[*]}" >&2
+    return 1
+  fi
+  return 0
 }
 
 check_cert_files() {
@@ -173,6 +202,7 @@ check_latest_backup() {
 }
 
 run_check "required secret files" check_secret_files
+run_check "no dev-default secrets (prod)" check_no_dev_default_secrets
 run_check "required cert files" check_cert_files
 run_check "docker compose config" check_compose_config
 run_check "alembic head == migrations HEAD" check_alembic_head

@@ -5,6 +5,32 @@
 # git clone each deploy does) and attach the domain to service `web`, port 80.
 # Required env: PUBLIC_URL (https://console.example.com). See DEPLOY.md.
 
+x-backend-prod-env: &backend-prod-env
+  APP_ENV: prod
+  CORS_ORIGIN: "${PUBLIC_URL}"
+  ALLOWED_ORIGINS: "${PUBLIC_URL}"
+  OIDC_ISSUER: "${PUBLIC_URL}/realms/wds"
+  PUBLIC_URL: "${PUBLIC_URL}"
+  # G9: secret from a mounted file, never env (docker inspect)
+  GOOGLE_CLIENT_SECRET: ""
+  GOOGLE_CLIENT_SECRET_FILE: /run/secrets/google_client_secret
+  # plant models (.glb): Garage/S3 when PLANT_S3_ENDPOINT is set, else the
+  # plant-data volume. Key/secret from files, never env.
+  PLANT_S3_ENDPOINT: "${PLANT_S3_ENDPOINT:-}"
+  PLANT_S3_BUCKET: "${PLANT_S3_BUCKET:-wds-plant-models}"
+  PLANT_S3_REGION: "${PLANT_S3_REGION:-garage}"
+  PLANT_S3_KEY_ID_FILE: /run/secrets/plant_s3_key_id
+  PLANT_S3_SECRET_FILE: /run/secrets/plant_s3_secret
+  # Password-less AMQP URL; password is read from /run/secrets/rabbitmq_pw.
+  RABBITMQ_URL: "amqp://${RABBITMQ_USER:-wds}@rabbitmq:5672/"
+  RABBITMQ_PASSWORD_FILE: /run/secrets/rabbitmq_pw
+
+x-backend-prod-secrets: &backend-prod-secrets
+  - google_client_secret
+  - plant_s3_key_id
+  - plant_s3_secret
+  - rabbitmq_pw
+
 services:
   postgres:
     environment:
@@ -64,29 +90,25 @@ services:
   backend:
     ports: !reset []
     environment:
-      APP_ENV: prod
-      CORS_ORIGIN: "${PUBLIC_URL}"
-      ALLOWED_ORIGINS: "${PUBLIC_URL}"
-      OIDC_ISSUER: "${PUBLIC_URL}/realms/wds"
-      PUBLIC_URL: "${PUBLIC_URL}"
-      # G9: secret from a mounted file, never env (docker inspect)
-      GOOGLE_CLIENT_SECRET: ""
-      GOOGLE_CLIENT_SECRET_FILE: /run/secrets/google_client_secret
-      # plant models (.glb): Garage/S3 when PLANT_S3_ENDPOINT is set, else the
-      # plant-data volume. Key/secret from files, never env.
-      PLANT_S3_ENDPOINT: "${PLANT_S3_ENDPOINT:-}"
-      PLANT_S3_BUCKET: "${PLANT_S3_BUCKET:-wds-plant-models}"
-      PLANT_S3_REGION: "${PLANT_S3_REGION:-garage}"
-      PLANT_S3_KEY_ID_FILE: /run/secrets/plant_s3_key_id
-      PLANT_S3_SECRET_FILE: /run/secrets/plant_s3_secret
-      # Password-less AMQP URL; password is read from /run/secrets/rabbitmq_pw.
-      RABBITMQ_URL: "amqp://${RABBITMQ_USER:-wds}@rabbitmq:5672/"
-      RABBITMQ_PASSWORD_FILE: /run/secrets/rabbitmq_pw
-    secrets:
-      - google_client_secret
-      - plant_s3_key_id
-      - plant_s3_secret
-      - rabbitmq_pw
+      <<: *backend-prod-env
+      WDS_PROCESS_ROLE: api
+    secrets: *backend-prod-secrets
+
+  backend-worker:
+    profiles: !reset []
+    environment:
+      <<: *backend-prod-env
+      WDS_PROCESS_ROLE: worker
+    secrets: *backend-prod-secrets
+
+  backend-scheduler:
+    profiles: !reset []
+    environment:
+      <<: *backend-prod-env
+      WDS_PROCESS_ROLE: scheduler
+    secrets: *backend-prod-secrets
+    deploy:
+      replicas: 1
 
   web:
     ports: !reset []

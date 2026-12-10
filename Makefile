@@ -24,7 +24,8 @@ secrets-check: ## fail if any infra/secrets file still holds a documented dev de
 	@bad=""; for pair in \
 	  "pg_super_pw postgres-dev-pass" "wds_owner_pw owner-dev-pass" \
 	  "wds_app_pw app-dev-pass" "wds_system_pw system-dev-pass" \
-	  "kc_admin_pw admin-dev-pass" "kc_demo_pw kc-demo-pass"; do \
+	  "kc_admin_pw admin-dev-pass" "kc_demo_pw kc-demo-pass" \
+	  "rabbitmq_pw wds-dev-pass"; do \
 	  set -- $$pair; \
 	  if [ -f "infra/secrets/$$1" ] && [ "$$(cat "infra/secrets/$$1")" = "$$2" ]; then \
 	    bad="$$bad $$1"; fi; done; \
