@@ -4,7 +4,7 @@
 // limits, the Commands / Message log / Schematic tabs, and the Log / Events
 // dock. Nothing here sends a command except through the audited sheet.
 
-import { useState } from 'react';
+import { useState, type KeyboardEvent } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { useQueryClient } from '@tanstack/react-query';
@@ -19,9 +19,10 @@ import { PageBar, Card } from '../../shared/ui/Page';
 import { ErrorState, PageSkeleton } from '../../shared/ui/Feedback';
 import { DdIcon } from '../../shared/ui/DdIcon';
 import { InfoBanner, Toolbar, ToolGroup, ToolButton, SectionTag, ConnPill, BottomDock } from '../../shared/ui/ConsoleKit';
+import { tabNext } from '../../shared/ui/tabKeys';
 import { LineStatusBar } from '../../shared/ui/LineStatusBar';
 import { EquipmentPicker } from '../../shared/ui/EquipmentPicker';
-import { useAlarms } from '../alarms/alarms';
+import { needsAck, useAlarms } from '../alarms/alarms';
 import { useSceneSource } from '../line3d/useSceneSource';
 import { PartPanel } from '../line3d/PartPanel';
 import { Mimic, useLimits } from './Mimic';
@@ -35,6 +36,7 @@ import './i18n';
 
 const PRIMARY: Record<string, string> = { motor: T.speedSp, conveyor: T.beltSpeed, camera: T.gravel, bin: T.binLevel };
 const LINE_TAGS = EQUIPMENT.flatMap((e) => e.signals);
+const LOWER_TABS = ['commands', 'messages', 'schematic'] as const;
 
 /** The original ISA-101 side elevation, kept as its own tab. */
 function SchematicPanel({ sel, onSelect }: { sel: string | null; onSelect: (id: string) => void }) {
@@ -126,6 +128,15 @@ export function LinePage() {
   const selected = rows.find((r) => r.id === sel) ?? rows[0];
   const newest = LINE_TAGS.map((tag) => live.latest.get(tag)?.ts).filter(Boolean).sort().pop();
   const conn = connOf(live.ws, newest, now);
+  const lineUnacked = openAlarms.filter((a) => LINE_TAGS.includes(a.tag) && needsAck(a)).length;
+
+  const onLowerTabKey = (e: KeyboardEvent<HTMLButtonElement>) => {
+    const next = tabNext(e.key, LOWER_TABS.indexOf(tab), LOWER_TABS.length);
+    if (next < 0) return;
+    e.preventDefault();
+    setTab(LOWER_TABS[next]);
+    e.currentTarget.parentElement?.querySelectorAll<HTMLElement>('[role="tab"]')[next]?.focus();
+  };
 
   const refresh = async () => {
     setRefreshing(true);
@@ -176,7 +187,11 @@ export function LinePage() {
               disabled={!gate.allowed}
               disabledReason={t(gate.reason ? gateReasonKey(gate.reason) : 'control.unavailable')}
             />
-            <ToolButton icon="bell" label={t('d2.alarms')} onClick={() => navigate('/alarms')} />
+            <ToolButton
+              icon="bell"
+              label={lineUnacked > 0 ? `${t('d2.alarms')} (${lineUnacked})` : t('d2.alarms')}
+              onClick={() => navigate('/alarms')}
+            />
           </ToolGroup>
           <ToolGroup label={t('d2.views')}>
             <ToolButton icon="line" label={t('d2.schematic')} active={!side} onClick={() => setSide(false)} />
@@ -191,12 +206,16 @@ export function LinePage() {
             <div className="flex min-w-0 flex-col gap-3">
               <section className="min-w-0 rounded-[5px] border border-line bg-paper">
                 <div className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2">
-                  <SectionTag>{t('d2.equipment', { n: rows.length })}</SectionTag>
+                  <SectionTag>
+                    {search.trim()
+                      ? t('d2.equipmentFiltered', { shown: visible.length, total: rows.length })
+                      : t('d2.equipment', { n: rows.length })}
+                  </SectionTag>
                   <span className="text-[12px] text-ink-46">{t('line.schematic')}</span>
                   <label className="ml-auto flex items-center gap-1.5 text-[12px] text-ink-46">
                     <DdIcon name="search" size={13} />
                     <input
-                      className="input h-7 w-44 max-w-full"
+                      className="input h-7 w-44 max-w-full max-md:h-10"
                       type="search"
                       value={search}
                       onChange={(e) => setSearch(e.target.value)}
@@ -225,7 +244,9 @@ export function LinePage() {
                       type="button"
                       role="tab"
                       aria-selected={tab === id}
+                      tabIndex={tab === id ? 0 : -1}
                       onClick={() => setTab(id)}
+                      onKeyDown={onLowerTabKey}
                       className={`h-9 shrink-0 border-b-2 px-3 text-[13px] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue ${
                         tab === id ? 'border-blue font-semibold text-ink' : 'border-transparent text-ink-68 hover:text-blue'
                       }`}

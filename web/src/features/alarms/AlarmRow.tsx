@@ -103,16 +103,20 @@ export function AlarmCard({ alarm: a, now, onOpen, select }: {
   const label = SIGNALS[a.tag] ? t(SIGNALS[a.tag].labelKey) : null;
   return (
     <div
-      className="flex items-start gap-2 px-3 py-2.5"
+      className="flex items-start gap-2 px-3 py-2.5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue"
       role="button" tabIndex={0}
       onClick={onOpen}
       onKeyDown={(e) => { if (e.key === 'Enter') onOpen(); }}
     >
       {select && (
-        <input type="checkbox" className="mt-1 h-4 w-4 shrink-0"
-          checked={select.checked} onChange={select.onToggle}
+        <label
+          className="-my-1.5 -ml-2 grid min-h-11 min-w-11 shrink-0 cursor-pointer place-items-center"
           onClick={(e) => e.stopPropagation()}
-          aria-label={t('alarms.select', { name: a.rule })} />
+        >
+          <input type="checkbox" className="h-4 w-4"
+            checked={select.checked} onChange={select.onToggle}
+            aria-label={t('alarms.select', { name: a.rule })} />
+        </label>
       )}
       <span className="min-w-0 flex-1">
         <span className="flex items-center gap-1.5">
