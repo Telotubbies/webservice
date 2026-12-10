@@ -62,3 +62,6 @@ infra/ca-private/
 
 # Machine-local MCP server config (contains user-specific absolute paths)
 .mcp.json
+
+# Local design reference exports (figcraft captures/dumps)
+design/
