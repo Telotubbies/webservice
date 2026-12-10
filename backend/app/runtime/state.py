@@ -113,7 +113,7 @@ class State:
             pools, self.ws, self.mqtt, self.registry,
             cmd_limiter=self.cmd_limiter,
         )
-        self.alarms = AlarmEngine(pools, self.ws, self.registry)
+        self.alarms = AlarmEngine(pools, self.ws, self.registry, broker=self.broker)
         self.cfgpub = CfgPublisher(pools, self.mqtt, self.registry)
         self.relay = FrameRelay(vision_stream.cameras_lookup(pools))
         self.insights = InsightEngine(pools, self.ws, self.registry)

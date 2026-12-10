@@ -149,10 +149,10 @@ def _rule_wants_notify(rule: Rule, severity: str) -> bool:
 
 
 async def _enqueue_notify(tc: TenantConn, rule: Rule, alarm_id: UUID,
-                          event: str) -> None:
+                          event: str):
     """Insert the notify_send job inside the alarm's own tenant tx — a failed
     insert rolls back nothing else (the alarm row stands either way)."""
-    await jobs.enqueue(tc.conn, "notify_send", {
+    return await jobs.enqueue(tc.conn, "notify_send", {
         "org_id": str(tc.org_id), "alarm_id": str(alarm_id),
         "rule_id": str(rule.id), "episode": str(alarm_id), "event": event,
         "severity": rule.severity,
@@ -165,15 +165,24 @@ async def _enqueue_notify(tc: TenantConn, rule: Rule, alarm_id: UUID,
 
 
 class AlarmEngine:
-    def __init__(self, pools, ws, registry):
+    def __init__(self, pools, ws, registry, broker=None):
         self.pools = pools
         self.ws = ws
         self.registry = registry
+        self.broker = broker
+        self._pending_hints: dict[int, list[tuple]] = {}
         self._rules: dict[UUID, list[Rule]] = {}
         self._trend_at: dict[UUID, float] = {}  # rule id -> monotonic of last eval
         # v4 T8 — engine counters, exported by /metrics + /api/system/health
         self.counters = {"alarms_raised": 0, "alarms_cleared": 0,
                          "alarms_acked": 0, "alarms_muted": 0}
+
+    def _record_hint(self, tc: TenantConn, job_id, kind: str) -> None:
+        if job_id is not None:
+            self._pending_hints.setdefault(id(tc), []).append((job_id, kind, tc.org_id))
+
+    def pop_hints(self, tc: TenantConn) -> list[tuple]:
+        return self._pending_hints.pop(id(tc), [])
 
     async def load_rules(self) -> None:
         """Every org's enabled rules (v4 T9): the system role enumerates live
@@ -259,17 +268,26 @@ class AlarmEngine:
             for rule in (r for r in rules if r.kind == "stale"):
                 by_org.setdefault(rule.org_id, []).append(rule)
         for org_id, stale_rules in by_org.items():
+            hints: list[tuple] = []
             async with tenant_tx(self.pools.system, org_id) as tc:
-                for rule in stale_rules:
-                    last = await tc.fetchval(
-                        "SELECT max(ts) FROM tag_history WHERE tag_id=$1 AND q='good'"
-                        " AND ts > $2", rule.tag_id, now - timedelta(seconds=rule.stale_s))
-                    if last is not None:
-                        continue
-                    open_row = await tc.fetchrow(
-                        "SELECT id, state FROM alarms WHERE rule_id=$1 AND state = ANY($2::text[])",
-                        rule.id, list(OPEN_STATES))
-                    await self._trip(tc, rule, open_row, now)
+                try:
+                    for rule in stale_rules:
+                        last = await tc.fetchval(
+                            "SELECT max(ts) FROM tag_history WHERE tag_id=$1 AND q='good'"
+                            " AND ts > $2", rule.tag_id, now - timedelta(seconds=rule.stale_s))
+                        if last is not None:
+                            continue
+                        open_row = await tc.fetchrow(
+                            "SELECT id, state FROM alarms WHERE rule_id=$1 AND state = ANY($2::text[])",
+                            rule.id, list(OPEN_STATES))
+                        await self._trip(tc, rule, open_row, now)
+                except BaseException:
+                    self.pop_hints(tc)
+                    raise
+                hints = self.pop_hints(tc)
+            if self.broker is not None:
+                for job_id, kind, oid in hints:
+                    await jobs.dispatch_job_hint(self.broker, job_id, kind, org_id=oid)
 
     async def _muted(self, tc: TenantConn, rule: Rule, ts: datetime) -> bool:
         """A maintenance window covers this rule (or every rule) at `ts`; a
@@ -317,7 +335,8 @@ class AlarmEngine:
                            "tag_id": str(rule.tag_id)},
                           org_id=tc.org_id)
         if not muted and not late and _rule_wants_notify(rule, rule.severity):
-            await _enqueue_notify(tc, rule, aid, "raised")
+            job_id = await _enqueue_notify(tc, rule, aid, "raised")
+            self._record_hint(tc, job_id, "notify_send")
 
     async def _trip(self, tc: TenantConn, rule: Rule, open_row, ts: datetime) -> None:
         """Process is out of limits: raise, or re-arm an rtn_unack episode."""
@@ -369,7 +388,8 @@ class AlarmEngine:
                            "tag_id": str(rule.tag_id)},
                           org_id=tc.org_id)
         if rule.notify_on_clear and _rule_wants_notify(rule, rule.severity):
-            await _enqueue_notify(tc, rule, alarm_id, "cleared")
+            job_id = await _enqueue_notify(tc, rule, alarm_id, "cleared")
+            self._record_hint(tc, job_id, "notify_send")
 
     # ── API side ──
     async def list_alarms(self, tc: TenantConn, state: str | None, severity: str | None,

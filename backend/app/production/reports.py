@@ -290,7 +290,8 @@ def schedule_due(sched: dict, tz, now_utc: datetime) -> bool:
     return last is None or last < fire
 
 
-async def run_due_reports(tc, org_id: UUID, tz_name: str, now: datetime) -> int:
+async def run_due_reports(tc, org_id: UUID, tz_name: str, now: datetime,
+                          *, enqueued_ids: list | None = None) -> int:
     """Render + enqueue every due enabled schedule for one org.
     Runs inside tenant_tx — returns the count enqueued (tests assert it)."""
     tz = _tz(tz_name)
@@ -304,7 +305,7 @@ async def run_due_reports(tc, org_id: UUID, tz_name: str, now: datetime) -> int:
                                    sched["site_id"], tz_name, now)
         day = now.astimezone(tz).date().isoformat()
         base = f"{sched['template']}-{day}"
-        await jobs.enqueue(
+        job_id = await jobs.enqueue(
             tc, "send_email",
             {"org_id": str(org_id),
              "to": list(sched["to_addrs"] or []),
@@ -319,23 +320,31 @@ async def run_due_reports(tc, org_id: UUID, tz_name: str, now: datetime) -> int:
                   "content_type": "text/html"},
              ]},
             org_id=org_id)
+        if enqueued_ids is not None and job_id is not None:
+            enqueued_ids.append(job_id)
         await tc.execute(
             "UPDATE report_schedules SET last_run_at=now() WHERE id=$1", sched["id"])
         sent += 1
     return sent
 
 
-async def report_sweep(pools, now: datetime | None = None) -> int:
+async def report_sweep(pools, now: datetime | None = None, *, broker=None) -> int:
     """One pass over every live org — the `_every` target registered in
     main.py. Returns scheduled reports enqueued."""
     now = now or utcnow()
     total = 0
     for org_id in await active_org_ids(pools.system):
         try:
+            enqueued_ids: list = []
             async with tenant_tx(pools.system, org_id) as tc:
                 tz = await tc.fetchval(
                     "SELECT timezone FROM organizations WHERE id=$1", org_id)
-                total += await run_due_reports(tc, org_id, tz or "UTC", now)
+                total += await run_due_reports(
+                    tc, org_id, tz or "UTC", now, enqueued_ids=enqueued_ids)
+            if broker is not None:
+                for job_id in enqueued_ids:
+                    await jobs.dispatch_job_hint(
+                        broker, job_id, "send_email", org_id=org_id)
         except Exception:  # noqa: BLE001 — one org must not stop the sweep
             log.exception("report sweep failed", extra={"org_id": str(org_id)})
     return total

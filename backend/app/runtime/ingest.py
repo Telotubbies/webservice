@@ -17,7 +17,7 @@ from ..datasources.publisher import parse_cfg_req
 from ..db.context import tenant_tx
 from ..db.util import parse_ts, utcnow
 from ..edge import edgelogs
-from ..production.ingest import record_sample
+from ..production.ingest import record_batch, record_sample
 from ..vision import events as vision_events
 from ..vision import stream as vision_stream
 
@@ -73,16 +73,42 @@ def _count(st: State, key: str, msg: str, **extra) -> None:
         log.warning(msg, extra={"count": st.counters[key], **extra})
 
 
+TELEMETRY_BATCH_MAX = 100
+
+
+async def _flush_tele_batch(st: State, batch: list[tuple] | None) -> None:
+    if not batch:
+        return
+    try:
+        await record_batch(st, list(batch))
+    except Exception:  # noqa: BLE001 — one bad batch must not kill ingest
+        log.exception("ingest telemetry batch error", extra={"batch_size": len(batch)})
+    finally:
+        batch.clear()
+
+
 async def ingest_worker(st: State) -> None:
     while True:
-        msg = await st.mqtt.queue.get()
-        try:
-            await _handle_message(st, msg)
-        except Exception:  # noqa: BLE001 — one bad message must not kill ingest
-            log.exception("ingest error", extra={"topic": getattr(msg, "topic", "?")})
+        first = await st.mqtt.queue.get()
+        drained = [first]
+        while len(drained) < TELEMETRY_BATCH_MAX:
+            try:
+                drained.append(st.mqtt.queue.get_nowait())
+            except asyncio.QueueEmpty:
+                break
+
+        tele_batch: list[tuple] = []
+        for msg in drained:
+            try:
+                await _handle_message(st, msg, batch=tele_batch)
+            except Exception:  # noqa: BLE001 — one bad message must not kill ingest
+                log.exception("ingest error", extra={"topic": getattr(msg, "topic", "?")})
+        await _flush_tele_batch(st, tele_batch)
 
 
-async def _handle_message(st: State, msg) -> None:
+async def _handle_message(
+    st: State, msg, *, batch: list[tuple] | None = None
+) -> None:
     """doc 17 §4 trust rules: org/site/edge come FROM THE TOPIC, never the
     payload. The topic edge must exist, be active, and match both topic ids —
     the broker ACL is the primary fence, this is defense in depth."""
@@ -114,30 +140,46 @@ async def _handle_message(st: State, msg) -> None:
         )
 
     kind = parts[4]
+    if kind == "tele" and len(parts) >= 6:
+        sample = _parse_telemetry(st, msg, edge, "/".join(parts[5:]))
+        if sample is not None:
+            if batch is not None:
+                batch.append(sample)
+            else:
+                await record_sample(st, *sample)
+        return
     if kind == "hb" and len(parts) == 5:
+        await _flush_tele_batch(st, batch)
         return await _handle_heartbeat(st, msg, edge)
     if kind in ("cfg-req", "cfg-ack") and len(parts) == 5:
+        await _flush_tele_batch(st, batch)
         return await _handle_cfg(st, msg, edge, kind)
     if kind == "vision" and len(parts) == 7 and parts[5] == "frame":
+        await _flush_tele_batch(st, batch)
         return await vision_stream.handle_frame(st, msg, edge, parts[6])
     if kind == "vision" and len(parts) == 6 and parts[5] == "stat":
+        await _flush_tele_batch(st, batch)
         return await vision_stream.handle_stat(st, msg, edge)
     if kind == "vision" and len(parts) == 6 and parts[5] == "caps":
+        await _flush_tele_batch(st, batch)
         return await vision_stream.handle_caps(st, msg, edge)
     if kind == "vision" and len(parts) == 6 and parts[5] == "event":
+        await _flush_tele_batch(st, batch)
         return await vision_events.handle_event(st, msg, edge)
     if kind == "vision" and len(parts) == 6 and parts[5] == "audit":
+        await _flush_tele_batch(st, batch)
         return await vision_events.handle_audit(st, msg, edge)
     if kind == "vision" and len(parts) == 6 and parts[5] == "count":
+        await _flush_tele_batch(st, batch)
         return await vision_events.handle_count(st, msg, edge)
     if kind == "logs" and len(parts) == 5:
+        await _flush_tele_batch(st, batch)
         return await edgelogs.ingest_edge_log(
             st, org_id, site_id, edge_id, msg.payload
         )
     if kind == "cmd-resp" and len(parts) == 6:
+        await _flush_tele_batch(st, batch)
         return _handle_cmd_resp(st, msg, org_id, edge_id)
-    if kind == "tele" and len(parts) >= 6:
-        return await _handle_telemetry(st, msg, edge, "/".join(parts[5:]))
     return _count(
         st, "mqtt_bad_topic", "unrecognized v2 subtree — dropped",
         topic=msg.topic,
@@ -157,35 +199,44 @@ async def _handle_cfg(st: State, msg, edge, kind: str) -> None:
     await st.cfgpub.on_ack(edge, payload)
 
 
-async def _handle_telemetry(st: State, msg, edge, path: str) -> None:
+def _parse_telemetry(st: State, msg, edge, path: str) -> tuple | None:
     # rule 3: the tag path must resolve to a tag of THAT site bound to THIS
     # edge — (site, path) keyed since T9; two orgs may share a path string.
     tag = st.registry.by_path(edge.site_id, path)
     if tag is None or tag.edge_id != edge.id:
-        return _count(
+        _count(
             st, "telemetry_unknown_tag", "telemetry_unknown_tag — dropping",
             topic=msg.topic,
         )
+        return None
     try:
         payload = TelemetryMsg.model_validate_json(msg.payload)
     except Exception:
-        return _count(
+        _count(
             st, "telemetry_bad_payload", "bad telemetry payload", topic=msg.topic
         )
+        return None
     ts = parse_ts(payload.ts)
     age = (utcnow() - ts).total_seconds()
     if age < -config.FUTURE_SKEW_S:
-        return _count(
+        _count(
             st, "telemetry_future_ts", "telemetry ts in the future — dropped",
             topic=msg.topic,
         )
+        return None
     if age > config.HISTORY_MAX_AGE_S:
-        return _count(
+        _count(
             st, "telemetry_too_old", "telemetry older than 8h — dropped",
             topic=msg.topic,
         )
+        return None
+    return (tag, edge.org_id, edge.site_id, payload.v, payload.q, ts, payload.ts)
 
-    await record_sample(st, tag, edge.org_id, edge.site_id, payload.v, payload.q, ts, payload.ts)
+
+async def _handle_telemetry(st: State, msg, edge, path: str) -> None:
+    sample = _parse_telemetry(st, msg, edge, path)
+    if sample is not None:
+        await record_sample(st, *sample)
 
 
 async def _handle_heartbeat(st: State, msg, edge) -> None:
