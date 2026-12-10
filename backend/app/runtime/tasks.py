@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import json
 import logging
 from collections.abc import Callable, Coroutine
 from dataclasses import dataclass
@@ -20,6 +21,7 @@ from typing import TYPE_CHECKING, Any
 from ..alarming import notify
 from ..alarming.alarms import rules_notify_listener
 from ..core import config, jobs
+from ..core.broker import EXCHANGE_EVENTS
 from ..datasources.routes import tags_notify_listener
 from ..iam.security import authz_listener, authz_sweep
 from ..integration import dispatcher as integration_dispatcher
@@ -255,6 +257,56 @@ TASK_SPECS: tuple[TaskSpec, ...] = (
 )
 
 
+WS_FANOUT_ROUTING_KEY = "org.#"
+
+
+async def ws_fanout_consumer(st: State) -> None:
+    """Subscribe an API replica to `wds.events` (`org.#`) via an exclusive auto-delete queue."""
+    broker = getattr(st, "broker", None)
+    if broker is None or not broker.enabled or not broker.connected:
+        return
+
+    channel = await broker._connection.channel()
+    consumer_tag: str | None = None
+    queue = None
+    try:
+        exchange = await channel.get_exchange(EXCHANGE_EVENTS, ensure=False)
+        queue_name = f"ws.fanout.{st.ws.instance_id}"
+        queue = await channel.declare_queue(
+            queue_name,
+            durable=False,
+            exclusive=True,
+            auto_delete=True,
+        )
+        await queue.bind(exchange, routing_key=WS_FANOUT_ROUTING_KEY)
+
+        async def _on_message(message: Any) -> None:
+            try:
+                raw = json.loads(message.body.decode("utf-8"))
+            except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+                log.warning("ws fan-out dropped malformed json: %s", exc)
+                return
+            if not isinstance(raw, dict):
+                log.warning("ws fan-out dropped non-object payload")
+                return
+            st.ws.handle_fanout_message(raw)
+
+        consumer_tag = await queue.consume(_on_message, no_ack=True)
+        await asyncio.Future()
+    except asyncio.CancelledError:
+        raise
+    finally:
+        if queue is not None and consumer_tag is not None:
+            try:
+                await queue.cancel(consumer_tag)
+            except Exception:  # noqa: BLE001
+                log.warning("ws fan-out consumer cancel failed", exc_info=True)
+        try:
+            await channel.close()
+        except Exception:  # noqa: BLE001
+            log.warning("ws fan-out channel close failed", exc_info=True)
+
+
 def tasks_for_role(role: ProcessRole) -> tuple[TaskSpec, ...]:
     """Return the task specs that belong to ``role`` (all 30 for ``all``)."""
     return tuple(spec for spec in TASK_SPECS if role_includes(role, spec.role))
@@ -262,10 +314,16 @@ def tasks_for_role(role: ProcessRole) -> tuple[TaskSpec, ...]:
 
 def start_role_tasks(st: State, role: ProcessRole) -> list[asyncio.Task]:
     """Spawn asyncio tasks for ``role``."""
-    return [
+    tasks = [
         asyncio.create_task(spec.factory(st), name=spec.name)
         for spec in tasks_for_role(role)
     ]
+    broker = getattr(st, "broker", None)
+    if role == "api" and broker is not None and broker.enabled:
+        tasks.append(
+            asyncio.create_task(ws_fanout_consumer(st), name="ws_fanout_consumer")
+        )
+    return tasks
 
 
 async def stop_tasks(tasks: list[asyncio.Task]) -> None:
