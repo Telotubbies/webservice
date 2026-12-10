@@ -26,7 +26,8 @@ _CHECKED_VARS = [
     "DYNSEC_ADMIN_PASSWORD_FILE", "SVC_BACKEND_PW_FILE", "EDGE_BOOTSTRAP_PW_FILE",
     "KC_ADMIN", "KC_ADMIN_PASSWORD", "KC_ADMIN_PASSWORD_FILE",
     "KC_DEMO_PASSWORD", "KC_DEMO_PASSWORD_FILE",
-    "TRUSTED_PROXIES", "ALLOWED_ORIGINS", "DATA_SOURCE_KEY_FILE",
+    "TRUSTED_PROXIES", "ALLOWED_ORIGINS", "CORS_ORIGIN", "DATA_SOURCE_KEY_FILE",
+    "RABBITMQ_URL", "RABBITMQ_PASSWORD_FILE",
 ]
 
 
@@ -153,3 +154,68 @@ def test_prod_requires_data_source_key(prod_env):
     assert r.returncode != 0
     assert "DATA_SOURCE_KEY_FILE" in (r.stderr + r.stdout)
     assert _import_config(prod_env).returncode == 0
+
+
+def test_prod_rabbitmq_dev_password_in_url_refuses(prod_env):
+    env = dict(prod_env)
+    env["RABBITMQ_URL"] = "amqp://wds:wds-dev-pass@rabbitmq:5672/"
+    r = _import_config(env)
+    assert r.returncode != 0
+    out = r.stderr + r.stdout
+    assert "RABBITMQ_URL" in out
+    assert "dev-default" in out
+
+
+def test_prod_rabbitmq_unreadable_or_empty_password_file_refuses(prod_env, tmp_path):
+    env = dict(prod_env)
+    env["RABBITMQ_URL"] = "amqp://wds@rabbitmq:5672/"
+    env["RABBITMQ_PASSWORD_FILE"] = "/nonexistent/rabbitmq_pw"
+    r = _import_config(env)
+    assert r.returncode != 0
+    assert "RABBITMQ_PASSWORD_FILE" in (r.stderr + r.stdout)
+
+    empty = tmp_path / "empty_rmq_pw"
+    empty.write_text("   \n")
+    env["RABBITMQ_PASSWORD_FILE"] = str(empty)
+    r2 = _import_config(env)
+    assert r2.returncode != 0
+    assert "RABBITMQ_PASSWORD_FILE" in (r2.stderr + r2.stdout)
+
+
+def test_prod_rabbitmq_dev_password_in_file_refuses(prod_env, tmp_path):
+    pw = tmp_path / "rmq_dev_pw"
+    pw.write_text("wds-dev-pass\n")
+    env = dict(prod_env)
+    env["RABBITMQ_URL"] = "amqp://wds@rabbitmq:5672/"
+    env["RABBITMQ_PASSWORD_FILE"] = str(pw)
+    r = _import_config(env)
+    assert r.returncode != 0
+    assert "RABBITMQ_PASSWORD_FILE" in (r.stderr + r.stdout)
+
+
+def test_prod_rabbitmq_passwordless_url_requires_password_file(prod_env, tmp_path):
+    env = dict(prod_env)
+    env["RABBITMQ_URL"] = "amqp://wds@rabbitmq:5672/"
+    r = _import_config(env)
+    assert r.returncode != 0
+    assert "RABBITMQ_PASSWORD_FILE" in (r.stderr + r.stdout)
+
+    pw = tmp_path / "rmq_real_pw"
+    pw.write_text("r3al-rmq-pw\n")
+    env["RABBITMQ_PASSWORD_FILE"] = str(pw)
+    r_ok = _import_config(env)
+    assert r_ok.returncode == 0, r_ok.stderr
+
+
+@pytest.mark.parametrize("var,bad", [
+    ("CORS_ORIGIN", "*"),
+    ("CORS_ORIGIN", "http://localhost:5173"),
+    ("ALLOWED_ORIGINS", "*"),
+    ("ALLOWED_ORIGINS", "http://localhost:5173"),
+])
+def test_prod_cors_and_allowed_origins_block_dev_and_wildcard(prod_env, var, bad):
+    env = dict(prod_env)
+    env[var] = bad
+    r = _import_config(env)
+    assert r.returncode != 0
+    assert var in (r.stderr + r.stdout)

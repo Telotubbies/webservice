@@ -121,7 +121,20 @@ DYNSEC_RECONCILE_S = float(os.environ.get("DYNSEC_RECONCILE_S", "60"))
 # Rotation grace: how long the superseded credential stays enabled (doc 17 §5).
 EDGE_CRED_GRACE_S = float(os.environ.get("EDGE_CRED_GRACE_S", "86400"))
 
-CORS_ORIGIN = os.environ.get("CORS_ORIGIN", "http://localhost:5173")
+# WS Origin allowlist (comma-separated origins, e.g. "https://ops.example.com").
+# Unset/empty -> same-origin only: the request Origin's host[:port] must match
+# the Host header. A missing Origin header is allowed — browsers always send
+# Origin on WebSocket upgrades, so its absence means a non-browser client
+# (curl, python-websockets, edge tooling) that cross-origin browser attacks
+# can't ride anyway. Documented decision (v4 T4).
+_origins = os.environ.get("ALLOWED_ORIGINS", "")
+ALLOWED_ORIGINS: list[str] | None = [
+    o.strip() for o in _origins.split(",") if o.strip()
+] or None
+if APP_ENV in ("dev", "test"):
+    CORS_ORIGIN = os.environ.get("CORS_ORIGIN", "http://localhost:5173")
+else:
+    CORS_ORIGIN = os.environ.get("CORS_ORIGIN") or ",".join(ALLOWED_ORIGINS or [])
 
 # --- Postgres DSNs (ADR-13) ---------------------------------------------------
 # The DSN may carry the password inline (host-side dev/tests) OR be given
@@ -156,17 +169,6 @@ RATE_LOGOUT_PER_IP = int(os.environ.get("RATE_LOGOUT_PER_IP", "10"))
 RATE_LOGOUT_WINDOW_S = float(os.environ.get("RATE_LOGOUT_WINDOW_S", "60"))
 RATE_WS_PER_IP = int(os.environ.get("RATE_WS_PER_IP", "100"))               # concurrent /ws sockets per client IP (pre-auth; NAT-wide)
 RATE_WS_PER_USER = int(os.environ.get("RATE_WS_PER_USER", "20"))            # concurrent /ws sockets per authenticated user
-
-# WS Origin allowlist (comma-separated origins, e.g. "https://ops.example.com").
-# Unset/empty -> same-origin only: the request Origin's host[:port] must match
-# the Host header. A missing Origin header is allowed — browsers always send
-# Origin on WebSocket upgrades, so its absence means a non-browser client
-# (curl, python-websockets, edge tooling) that cross-origin browser attacks
-# can't ride anyway. Documented decision (v4 T4).
-_origins = os.environ.get("ALLOWED_ORIGINS", "")
-ALLOWED_ORIGINS: list[str] | None = [
-    o.strip() for o in _origins.split(",") if o.strip()
-] or None
 
 # --- OIDC (v4 T5; ADR-12) ----------------------------------------------------
 # The issuer is the PUBLIC URL of the realm — the same origin the browser
@@ -253,7 +255,8 @@ INSIGHT_FLAP_S = float(os.environ.get("INSIGHT_FLAP_S", "600"))    # flapping wi
 def _dsn_password(dsn: str) -> str | None:
     import urllib.parse
     try:
-        return urllib.parse.urlsplit(dsn).password
+        pw = urllib.parse.urlsplit(dsn).password
+        return urllib.parse.unquote(pw) if pw is not None else None
     except ValueError:
         return None
 
@@ -284,6 +287,11 @@ def _enforce_prod_env() -> None:
     # fallback is a dev convenience, not a prod posture.
     if not ALLOWED_ORIGINS:
         missing.append("ALLOWED_ORIGINS (non-empty origin list)")
+    elif any(o in ("*", "http://localhost:5173") for o in ALLOWED_ORIGINS):
+        dev_default.append("ALLOWED_ORIGINS")
+    cors_origins = [o.strip() for o in CORS_ORIGIN.split(",") if o.strip()]
+    if any(o in ("*", "http://localhost:5173") for o in cors_origins):
+        dev_default.append("CORS_ORIGIN")
 
     # File-mounted secrets (the *_FILE vars are the prod contract — an env
     # password would land in `docker inspect`, doc 17).
@@ -332,6 +340,26 @@ def _enforce_prod_env() -> None:
             dev_default.append(file_name)
     if _readable(MQTT_CA_FILE) is False and os.environ.get("MQTT_CA_FILE"):
         missing.append("MQTT_CA_FILE (unreadable)")
+
+    # RabbitMQ (optional — disabled when RABBITMQ_URL is unset). When enabled
+    # or when RABBITMQ_PASSWORD_FILE is configured, block dev defaults and
+    # unreadable/empty password files.
+    rmq_url = (os.environ.get("RABBITMQ_URL") or "").strip()
+    rmq_pw_file = (os.environ.get("RABBITMQ_PASSWORD_FILE") or "").strip()
+    rmq_file_pw: str | None = None
+    if rmq_pw_file:
+        if not _readable(rmq_pw_file):
+            missing.append("RABBITMQ_PASSWORD_FILE (missing/unreadable/empty)")
+        else:
+            rmq_file_pw = _read_secret(rmq_pw_file)
+            if rmq_file_pw and "dev-pass" in rmq_file_pw:
+                dev_default.append("RABBITMQ_PASSWORD_FILE")
+    if rmq_url:
+        rmq_url_pw = _dsn_password(rmq_url)
+        if rmq_url_pw and "dev-pass" in rmq_url_pw:
+            dev_default.append("RABBITMQ_URL")
+        elif not rmq_url_pw and not rmq_file_pw and not rmq_pw_file:
+            missing.append("RABBITMQ_PASSWORD_FILE (or password in RABBITMQ_URL)")
 
     if missing or dev_default:
         lines = [f"APP_ENV={APP_ENV} refuses to start (doc 18 §6, doc 20 §3.5):"]
