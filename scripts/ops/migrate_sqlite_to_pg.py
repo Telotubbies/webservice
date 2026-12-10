@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """v1 SQLite → Postgres (SaaS schema) one-time migration — doc 18 §3.
 
-    scripts/migrate_sqlite_to_pg.py --sqlite backend/data/app.db --dry-run
-    scripts/migrate_sqlite_to_pg.py --sqlite backend/data/app.db \
+    scripts/ops/migrate_sqlite_to_pg.py --sqlite backend/data/app.db --dry-run
+    scripts/ops/migrate_sqlite_to_pg.py --sqlite backend/data/app.db \
         --dsn postgresql://wds_app:…@127.0.0.1:5433/wds
 
 What it does (doc 18 §3):
@@ -59,7 +59,7 @@ import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parents[1]
+REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "backend"))
 
 Q_OK = {"good", "bad", "stale", "uncertain"}

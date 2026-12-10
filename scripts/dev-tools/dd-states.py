@@ -4,7 +4,7 @@ Uses real mouse moves (Input.dispatchMouseEvent) so :hover/:focus states
 trigger genuinely, then diffs a sniper property list rest-vs-hover.
 
 Usage:
-  CDP_PORT=9223 python -X utf8 scripts/dd-states.py <url-substr-or-index>
+  CDP_PORT=9223 python -X utf8 scripts/dev-tools/dd-states.py <url-substr-or-index>
 Output: ref/datadog/live/r3/states.json (+ printed summary)
 """
 import json
@@ -79,7 +79,7 @@ def main():
                       "text": found["text"], "cls": found["cls"],
                       "rest": found["rest"], "hover_delta": delta}
         print(f"{label}: {list(delta) or 'no delta'}")
-    dst = Path(__file__).parent.parent / "ref/datadog/live/r3"
+    dst = Path(__file__).resolve().parents[2] / "ref/datadog/live/r3"
     dst.mkdir(parents=True, exist_ok=True)
     (dst / "states.json").write_text(json.dumps(out, indent=2), encoding="utf-8")
     print(dst / "states.json")

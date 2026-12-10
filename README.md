@@ -52,7 +52,7 @@ Ops (doc 18): `make backup` → timestamped `pg_dump -Fc` into `backups/`;
 `make restore DUMP=backups/wds-….dump` drops+recreates `wds` and re-verifies
 the audit chain (`verify-audit`). `make migrate-sqlite SQLITE=<app.db> [DRY=1]`
 imports a v1 SQLite database into Postgres for a target org
-(`scripts/migrate_sqlite_to_pg.py`, doc 18 §3 — idempotent, `--dry-run`
+(`scripts/ops/migrate_sqlite_to_pg.py`, doc 18 §3 — idempotent, `--dry-run`
 reports row counts).
 
 Prod posture (v4 T7): `APP_ENV` defaults to `dev` for DX — a production

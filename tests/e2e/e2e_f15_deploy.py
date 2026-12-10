@@ -64,7 +64,7 @@ def run():
         d = Path(d)
         (d / "sec").mkdir()
         (d / "crt").mkdir()
-        r = sh(["scripts/deploy-preflight.sh"], env={"SECRETS_DIR": px(d / "sec"), "CERTS_DIR": px(d / "crt"), "BACKUP_DIR": px(d / "bk")})
+        r = sh(["scripts/ops/deploy-preflight.sh"], env={"SECRETS_DIR": px(d / "sec"), "CERTS_DIR": px(d / "crt"), "BACKUP_DIR": px(d / "bk")})
         check("f15: preflight fails when secrets and certs are missing", r.returncode != 0, r.stdout[-300:])
         check("f15: preflight names the missing secret", "pg_super_pw" in (r.stdout + r.stderr), (r.stdout + r.stderr)[-300:])
         check("f15: preflight is read-only", not any((d / "sec").iterdir()) and not any((d / "crt").iterdir()))
@@ -73,7 +73,7 @@ def run():
         for n in ("ca.crt", "server.crt", "server.key"):
             (d / "crt" / n).write_text("x")
         (d / "crt" / "ca.key").write_text("x")
-        r = sh(["scripts/deploy-preflight.sh"], env={"SECRETS_DIR": px(d / "sec"), "CERTS_DIR": px(d / "crt"), "BACKUP_DIR": px(d / "bk")})
+        r = sh(["scripts/ops/deploy-preflight.sh"], env={"SECRETS_DIR": px(d / "sec"), "CERTS_DIR": px(d / "crt"), "BACKUP_DIR": px(d / "bk")})
         check("f15: ca.key inside the certs dir is reported", "ca.key found" in (r.stdout + r.stderr), (r.stdout + r.stderr)[-300:])
 
         # 3. T6: failed dump -> old backups are not deleted; good run -> retention sweep runs

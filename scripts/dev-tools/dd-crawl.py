@@ -1,6 +1,6 @@
 """dd-crawl — loop Datadog pages: nav -> wait -> eval dd-components.js +
 dd-layout.js + dd-text.js -> screenshot -> save under ref/datadog/live/<run>/.
-Usage: CDP_PORT=9223 python -X utf8 scripts/dd-crawl.py [run-name] [page ...]
+Usage: CDP_PORT=9223 python -X utf8 scripts/dev-tools/dd-crawl.py [run-name] [page ...]
 """
 import json
 import os
@@ -9,8 +9,8 @@ import sys
 import time
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
-SCRIPTS = ROOT / "scripts"
+ROOT = Path(__file__).resolve().parents[2]
+SCRIPTS = Path(__file__).resolve().parent
 OUT = ROOT / "ref" / "datadog" / "live" / (sys.argv[1] if len(sys.argv) > 1 else "r2")
 
 # Datadog page -> our route

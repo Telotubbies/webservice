@@ -1,6 +1,6 @@
 """Capture matrix + extraction for hex.tech/product/notebooks via CDP :9222.
 
-Usage: CDP_PORT=9222 python -X utf8 scripts/hex-capture.py
+Usage: CDP_PORT=9222 python -X utf8 scripts/dev-tools/hex-capture.py
 Writes ref/hex/*.png and ref/hex/extract.json
 """
 import base64
@@ -13,7 +13,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 from cdp import CDP, pick  # noqa: E402
 
-OUT = Path(__file__).parent.parent / "ref" / "hex"
+OUT = Path(__file__).resolve().parents[2] / "ref" / "hex"
 OUT.mkdir(parents=True, exist_ok=True)
 
 VIEWPORTS = [
