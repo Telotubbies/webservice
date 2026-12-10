@@ -18,6 +18,103 @@ x-pg-env: &pg-dsns
   WDS_APP_PASSWORD_FILE: /run/secrets/wds_app_pw
   WDS_SYSTEM_PASSWORD_FILE: /run/secrets/wds_system_pw
 
+x-backend-env: &backend-env
+  MQTT_HOST: mosquitto
+  MQTT_PORT: "8883"
+  MQTT_CA_FILE: /mosquitto-certs/ca.crt
+  # doc 17 §2 — svc-backend is a dynsec client minted by the reconciler;
+  # its secret lives only in the mounted file (docker inspect clean).
+  MQTT_USER: svc-backend
+  MQTT_PASSWORD_FILE: /run/secrets/svc_backend_pw
+  # what an enrolling gateway is told to dial (empty host = the host the
+  # enroll request arrived on)
+  PUBLIC_MQTT_HOST: "${PUBLIC_MQTT_HOST:-}"
+  PUBLIC_MQTT_PORT: "${PUBLIC_MQTT_PORT:-8883}"
+  # svc-dynsec-admin reconciler channel + provisioning secrets
+  DYNSEC_ADMIN_PASSWORD_FILE: /run/secrets/svc_dynsec_admin_pw
+  SVC_BACKEND_PW_FILE: /run/secrets/svc_backend_pw
+  EDGE_BOOTSTRAP_PW_FILE: /run/secrets/edge_bootstrap_pw
+  DATA_SOURCE_KEY_FILE: /run/secrets/data_source_key
+  # Enterprise async messaging (RabbitMQ); empty = disabled no-op mode.
+  RABBITMQ_URL: "${RABBITMQ_URL:-amqp://wds:wds-dev-pass@rabbitmq:5672/}"
+  SITE: plant1
+  <<: *pg-dsns
+  APP_ENV: "${APP_ENV:-dev}"
+  CORS_ORIGIN: http://localhost:5173
+  # v4 T4 — rate limiting + WS origin check (backend/app/core/config.py).
+  # ALLOWED_ORIGINS empty = same-origin only (Origin host must match Host).
+  RATE_COMMANDS_PER_TAG: "${RATE_COMMANDS_PER_TAG:-5}"
+  RATE_MUTATIONS_PER_USER: "${RATE_MUTATIONS_PER_USER:-60}"
+  RATE_WS_PER_IP: "${RATE_WS_PER_IP:-100}"
+  RATE_WS_PER_USER: "${RATE_WS_PER_USER:-20}"
+  ALLOWED_ORIGINS: "${ALLOWED_ORIGINS:-}"
+  TAGS_CONFIG: /config/tags.yaml
+  # external AI model server (backend/app/alarming/inference.py); empty = off
+  INFERENCE_URL: "${INFERENCE_URL:-}"
+  INFERENCE_PERIOD_S: "${INFERENCE_PERIOD_S:-10}"
+  ALARM_RULES_CONFIG: /config/alarm_rules.yaml
+  # v4 T5 — OIDC (ADR-12). iss is the public web origin (nginx proxies
+  # the realm); JWKS is fetched on the compose network. Dev tokens only
+  # resolve when APP_ENV=dev.
+  OIDC_ISSUER: "${OIDC_ISSUER:-http://localhost:5173/realms/wds}"
+  OIDC_AUDIENCE: "${OIDC_AUDIENCE:-wds-api}"
+  OIDC_CLIENT_ID: "${OIDC_CLIENT_ID:-wds-web}"
+  OIDC_JWKS_URI: "${OIDC_JWKS_URI:-http://keycloak:8080/realms/wds/protocol/openid-connect/certs}"
+  # WS revalidation sweep cadence — the missed-NOTIFY backstop bound
+  # (ADR-12 §7; keep ≤5 to hold the revocation SLA).
+  AUTHZ_SWEEP_S: "${AUTHZ_SWEEP_S:-5}"
+  # T5 review F10 — X-Real-IP is trusted ONLY from loopback or these
+  # CIDRs. The default network is pinned (below) and `web` has a fixed
+  # address, so only the nginx container can claim client IPs — other
+  # docker-network peers can't spoof the /ws per-IP cap bucket.
+  TRUSTED_PROXIES: "${TRUSTED_PROXIES:-172.30.10.10/32}"
+  # seed_oidc (`make seed-dev`) — KC admin + demo-user passwords from
+  # mounted secret files (never env — keeps them out of docker inspect).
+  KC_INTERNAL_URL: "http://keycloak:8080"
+  KC_ADMIN: "${KC_ADMIN:-admin}"
+  KC_ADMIN_PASSWORD_FILE: /run/secrets/kc_admin_pw
+  KC_DEMO_PASSWORD_FILE: /run/secrets/kc_demo_pw
+  # Google/Microsoft sign-in via Keycloak brokering — off while empty
+  # (app.ops.provision_idp syncs each IdP into the realm).
+  GOOGLE_CLIENT_ID: "${GOOGLE_CLIENT_ID:-}"
+  GOOGLE_CLIENT_SECRET: "${GOOGLE_CLIENT_SECRET:-}"
+  MICROSOFT_CLIENT_ID: "${MICROSOFT_CLIENT_ID:-}"
+  MICROSOFT_CLIENT_SECRET: "${MICROSOFT_CLIENT_SECRET:-}"
+
+x-backend-common: &backend-common
+  build: ./backend
+  volumes:
+    # Tag registry + alarm thresholds are operator-editable config, not
+    # image content — single source for backend + edge-bridge.
+    - ./edge-bridge/tags.yaml:/config/tags.yaml:ro
+    - ./backend/alarm_rules.yaml:/config/alarm_rules.yaml:ro
+    - video-data:/data/videos   # uploaded demo videos (plan M1-03)
+    - model-data:/data/models   # ONNX model versions (plan M1-04)
+    - plant-data:/data/plant    # uploaded plant models (.glb); Garage/S3 when PLANT_S3_ENDPOINT is set
+    - convert-spool:/data/convert   # .pt jobs for the sandboxed converter
+    # Dev CA for the TLS listener (infra/gen-certs.sh — `make certs`).
+    - ${CERTS_DIR:-./infra/certs}/ca.crt:/mosquitto-certs/ca.crt:ro
+  secrets:
+    - svc_backend_pw
+    - svc_dynsec_admin_pw
+    - edge_bootstrap_pw
+    - wds_app_pw
+    - wds_system_pw
+    - kc_admin_pw
+    - kc_demo_pw
+    - data_source_key
+  depends_on:
+    mosquitto:
+      condition: service_healthy
+    rabbitmq:
+      condition: service_healthy
+    migrate:
+      condition: service_completed_successfully
+    keycloak:
+      condition: service_healthy
+  restart: unless-stopped
+  logging: *default-logging
+
 services:
   postgres:
     image: postgres:16-alpine
@@ -244,100 +341,12 @@ services:
     logging: *default-logging
 
   backend:
-    build: ./backend
+    <<: *backend-common
     ports:
       - "127.0.0.1:${BACKEND_PORT:-8000}:8000"
     environment:
-      MQTT_HOST: mosquitto
-      MQTT_PORT: "8883"
-      MQTT_CA_FILE: /mosquitto-certs/ca.crt
-      # doc 17 §2 — svc-backend is a dynsec client minted by the reconciler;
-      # its secret lives only in the mounted file (docker inspect clean).
-      MQTT_USER: svc-backend
-      MQTT_PASSWORD_FILE: /run/secrets/svc_backend_pw
-      # what an enrolling gateway is told to dial (empty host = the host the
-      # enroll request arrived on)
-      PUBLIC_MQTT_HOST: "${PUBLIC_MQTT_HOST:-}"
-      PUBLIC_MQTT_PORT: "${PUBLIC_MQTT_PORT:-8883}"
-      # svc-dynsec-admin reconciler channel + provisioning secrets
-      DYNSEC_ADMIN_PASSWORD_FILE: /run/secrets/svc_dynsec_admin_pw
-      SVC_BACKEND_PW_FILE: /run/secrets/svc_backend_pw
-      EDGE_BOOTSTRAP_PW_FILE: /run/secrets/edge_bootstrap_pw
-      DATA_SOURCE_KEY_FILE: /run/secrets/data_source_key
-      # Enterprise async messaging (RabbitMQ); empty = disabled no-op mode.
-      RABBITMQ_URL: "${RABBITMQ_URL:-amqp://wds:wds-dev-pass@rabbitmq:5672/}"
-      SITE: plant1
-      <<: *pg-dsns
-      APP_ENV: "${APP_ENV:-dev}"
-      CORS_ORIGIN: http://localhost:5173
-      # v4 T4 — rate limiting + WS origin check (backend/app/core/config.py).
-      # ALLOWED_ORIGINS empty = same-origin only (Origin host must match Host).
-      RATE_COMMANDS_PER_TAG: "${RATE_COMMANDS_PER_TAG:-5}"
-      RATE_MUTATIONS_PER_USER: "${RATE_MUTATIONS_PER_USER:-60}"
-      RATE_WS_PER_IP: "${RATE_WS_PER_IP:-100}"
-      RATE_WS_PER_USER: "${RATE_WS_PER_USER:-20}"
-      ALLOWED_ORIGINS: "${ALLOWED_ORIGINS:-}"
-      TAGS_CONFIG: /config/tags.yaml
-      # external AI model server (backend/app/alarming/inference.py); empty = off
-      INFERENCE_URL: "${INFERENCE_URL:-}"
-      INFERENCE_PERIOD_S: "${INFERENCE_PERIOD_S:-10}"
-      ALARM_RULES_CONFIG: /config/alarm_rules.yaml
-      # v4 T5 — OIDC (ADR-12). iss is the public web origin (nginx proxies
-      # the realm); JWKS is fetched on the compose network. Dev tokens only
-      # resolve when APP_ENV=dev.
-      OIDC_ISSUER: "${OIDC_ISSUER:-http://localhost:5173/realms/wds}"
-      OIDC_AUDIENCE: "${OIDC_AUDIENCE:-wds-api}"
-      OIDC_CLIENT_ID: "${OIDC_CLIENT_ID:-wds-web}"
-      OIDC_JWKS_URI: "${OIDC_JWKS_URI:-http://keycloak:8080/realms/wds/protocol/openid-connect/certs}"
-      # WS revalidation sweep cadence — the missed-NOTIFY backstop bound
-      # (ADR-12 §7; keep ≤5 to hold the revocation SLA).
-      AUTHZ_SWEEP_S: "${AUTHZ_SWEEP_S:-5}"
-      # T5 review F10 — X-Real-IP is trusted ONLY from loopback or these
-      # CIDRs. The default network is pinned (below) and `web` has a fixed
-      # address, so only the nginx container can claim client IPs — other
-      # docker-network peers can't spoof the /ws per-IP cap bucket.
-      TRUSTED_PROXIES: "${TRUSTED_PROXIES:-172.30.10.10/32}"
-      # seed_oidc (`make seed-dev`) — KC admin + demo-user passwords from
-      # mounted secret files (never env — keeps them out of docker inspect).
-      KC_INTERNAL_URL: "http://keycloak:8080"
-      KC_ADMIN: "${KC_ADMIN:-admin}"
-      KC_ADMIN_PASSWORD_FILE: /run/secrets/kc_admin_pw
-      KC_DEMO_PASSWORD_FILE: /run/secrets/kc_demo_pw
-      # Google/Microsoft sign-in via Keycloak brokering — off while empty
-      # (app.ops.provision_idp syncs each IdP into the realm).
-      GOOGLE_CLIENT_ID: "${GOOGLE_CLIENT_ID:-}"
-      GOOGLE_CLIENT_SECRET: "${GOOGLE_CLIENT_SECRET:-}"
-      MICROSOFT_CLIENT_ID: "${MICROSOFT_CLIENT_ID:-}"
-      MICROSOFT_CLIENT_SECRET: "${MICROSOFT_CLIENT_SECRET:-}"
-    volumes:
-      # Tag registry + alarm thresholds are operator-editable config, not
-      # image content — single source for backend + edge-bridge.
-      - ./edge-bridge/tags.yaml:/config/tags.yaml:ro
-      - ./backend/alarm_rules.yaml:/config/alarm_rules.yaml:ro
-      - video-data:/data/videos   # uploaded demo videos (plan M1-03)
-      - model-data:/data/models   # ONNX model versions (plan M1-04)
-      - plant-data:/data/plant    # uploaded plant models (.glb); Garage/S3 when PLANT_S3_ENDPOINT is set
-      - convert-spool:/data/convert   # .pt jobs for the sandboxed converter
-      # Dev CA for the TLS listener (infra/gen-certs.sh — `make certs`).
-      - ${CERTS_DIR:-./infra/certs}/ca.crt:/mosquitto-certs/ca.crt:ro
-    secrets:
-      - svc_backend_pw
-      - svc_dynsec_admin_pw
-      - edge_bootstrap_pw
-      - wds_app_pw
-      - wds_system_pw
-      - kc_admin_pw
-      - kc_demo_pw
-      - data_source_key
-    depends_on:
-      mosquitto:
-        condition: service_healthy
-      rabbitmq:
-        condition: service_healthy
-      migrate:
-        condition: service_completed_successfully
-      keycloak:
-        condition: service_healthy
+      <<: *backend-env
+      WDS_PROCESS_ROLE: "${WDS_PROCESS_ROLE:-all}"
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request,sys;sys.exit(0 if urllib.request.urlopen('http://localhost:8000/api/health',timeout=3).status==200 else 1)"]
       interval: 15s
@@ -347,8 +356,24 @@ services:
       # which kicks it a few times (~3 min) before svc-backend exists; failed
       # checks inside start_period don't count, so first deploys don't abort.
       start_period: 180s
-    restart: unless-stopped
-    logging: *default-logging
+
+  # Split-mode processes: opt-in under dev via `--profile split`, always active
+  # in production (docker-compose.prod.yml).
+  backend-worker:
+    <<: *backend-common
+    profiles: ["split"]
+    command: ["python", "-m", "app.worker"]
+    environment:
+      <<: *backend-env
+      WDS_PROCESS_ROLE: worker
+
+  backend-scheduler:
+    <<: *backend-common
+    profiles: ["split"]
+    command: ["python", "-m", "app.scheduler"]
+    environment:
+      <<: *backend-env
+      WDS_PROCESS_ROLE: scheduler
 
   web:
     build:

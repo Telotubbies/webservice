@@ -18,6 +18,7 @@
 #   wds_system_pw   WDS_SYSTEM_PASSWORD          system-dev-pass
 #   kc_admin_pw     KC_ADMIN_PASSWORD            admin-dev-pass
 #   kc_demo_pw      KC_DEMO_PASSWORD             kc-demo-pass
+#   rabbitmq_pw     RABBITMQ_PASS                wds-dev-pass
 #
 # PROD: set the env vars to real values BEFORE `make secrets` (or overwrite
 # the files) — APP_ENV=prod refuses to boot while any file still holds a
@@ -80,6 +81,7 @@ gen_env wds_system_pw  WDS_SYSTEM_PASSWORD         system-dev-pass
 gen_env kc_admin_pw    KC_ADMIN_PASSWORD           admin-dev-pass
 gen_env kc_demo_pw     KC_DEMO_PASSWORD            kc-demo-pass
 gen_env kc_db_pw       KC_DB_PASSWORD              kc-db-dev-pass
+gen_env rabbitmq_pw    RABBITMQ_PASS               wds-dev-pass
 
 # Data-source secret box key (spec 5.6): 32 random bytes, base64. Always
 # random (never an env/dev default) — losing it makes stored PLC credentials
