@@ -156,16 +156,19 @@ def test_nginx_conf_blocks_internal_paths_and_hardens_proxy():
         assert path in blocked_paths, f"nginx.conf must block /{path}"
     assert "return 404;" in block.group(2)
 
-    # Keycloak admin console and master realm must return 404 (not SPA fallback).
+    # Keycloak admin console and master realm must return 404 (not SPA fallback),
+    # while leaving SPA /admin/* routes (users, audit, keys, storage) intact.
     for loc in (
-        r"location\s+=\s+/admin\s*\{([^}]+)\}",
-        r"location\s+\^~\s+/admin/\s*\{([^}]+)\}",
+        r"location\s+=\s+/admin/master\s*\{([^}]+)\}",
+        r"location\s+\^~\s+/admin/master/\s*\{([^}]+)\}",
+        r"location\s+\^~\s+/auth/admin/\s*\{([^}]+)\}",
         r"location\s+=\s+/realms/master\s*\{([^}]+)\}",
         r"location\s+\^~\s+/realms/master/\s*\{([^}]+)\}",
     ):
         m = re.search(loc, text, re.DOTALL)
         assert m, f"nginx.conf missing block matching {loc}"
         assert "return 404;" in m.group(1)
+    assert not re.search(r"location\s+\^~\s+/admin/\s*\{", text), "must not block SPA /admin/* routes"
 
     # WebSocket location must configure both read and send timeouts.
     ws_block = re.search(r"location\s+/ws\s*\{([^}]+)\}", text, re.DOTALL)
