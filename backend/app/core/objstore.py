@@ -43,7 +43,7 @@ def key(kind: str, org_id: UUID, item_id: UUID, ext: str = "") -> str:
 
 def prefix(org_id: UUID, kind: str | None = None) -> str:
     if not isinstance(org_id, UUID):
-        raise ValueError("org_id must be a UUID")
+        raise ValueError("org_id must be a UUID")  # noqa: TRY004
     return f"{kind}/{org_id}/" if kind else ""
 
 
@@ -66,7 +66,7 @@ async def mirror(path: str | Path, k: str) -> bool:
         await asyncio.to_thread(_s3().upload_file, str(path), config.ARTIFACT_S3_BUCKET, k,
                                 ExtraArgs={"ContentType": _CTYPE.get(ext, "application/octet-stream")})
         return True
-    except Exception:  # noqa: BLE001
+    except Exception:
         failures += 1
         log.exception("object store mirror failed key=%s", k)
         return False
@@ -78,7 +78,7 @@ async def remove(k: str) -> None:
         return
     try:
         await asyncio.to_thread(_s3().delete_object, Bucket=config.ARTIFACT_S3_BUCKET, Key=k)
-    except Exception:  # noqa: BLE001
+    except Exception:
         failures += 1
         log.exception("object store delete failed key=%s", k)
 
@@ -101,6 +101,6 @@ async def list_org(org_id: UUID) -> dict[str, int] | None:
         for kind in LISTED:
             out.update(await asyncio.to_thread(_list, prefix(org_id, kind)))
         return out
-    except Exception:  # noqa: BLE001
+    except Exception:
         log.exception("object store list failed")
         return None

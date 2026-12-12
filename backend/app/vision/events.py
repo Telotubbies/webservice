@@ -1,3 +1,4 @@
+# ruff: noqa: B008  # FastAPI Depends/Query in route defaults
 """Vision detection events (roadmap 9.8): review, thumbnails and the MQTT
 ingest handlers for the edge's vision/{event,audit,count} channels.
 
@@ -19,7 +20,6 @@ import json
 import logging
 import math
 import zipfile
-from datetime import datetime, timezone
 from typing import Literal
 from uuid import UUID
 

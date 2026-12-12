@@ -14,13 +14,13 @@ from collections.abc import Awaitable, Callable
 from typing import Any
 
 from .broker import (
-    ConsumerHandle,
     DEFAULT_PREFETCH_COUNT,
-    PermanentError,
     QUEUE_JOBS_INTEGRATION,
     QUEUE_JOBS_MODEL_CONVERT,
     QUEUE_JOBS_NOTIFY,
     QUEUE_JOBS_WEBHOOK,
+    ConsumerHandle,
+    PermanentError,
 )
 from .jobs import queue_for_kind
 

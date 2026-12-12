@@ -1,3 +1,4 @@
+# ruff: noqa: B008  # FastAPI Depends/Query in route defaults
 """My work: one read that gathers what a person can act on right now.
 
 Open alarms already stream over the websocket, so this returns the two lists

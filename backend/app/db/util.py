@@ -3,25 +3,25 @@
 from __future__ import annotations
 
 import math
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from uuid import UUID
 
 
 def utcnow() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 def iso_z(dt: datetime | None = None) -> str:
     """RFC 3339 UTC with trailing Z, millisecond precision (wire format)."""
-    dt = (dt or utcnow()).astimezone(timezone.utc)
+    dt = (dt or utcnow()).astimezone(UTC)
     return dt.isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
 
 def parse_ts(s: str) -> datetime:
-    dt = datetime.fromisoformat(s.replace("Z", "+00:00"))
+    dt = datetime.fromisoformat(s)
     if dt.tzinfo is None:
         raise ValueError("timestamp must carry a timezone")
-    return dt.astimezone(timezone.utc)
+    return dt.astimezone(UTC)
 
 
 def finite_or_none(v):

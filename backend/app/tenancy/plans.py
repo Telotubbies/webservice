@@ -22,15 +22,15 @@ key_tx transaction — no extra round trip).
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 from fastapi import HTTPException
 
 from ..core import config
+from ..db.context import tenant_tx
 from ..lifecycle import archive
 from ..production import rollup
-from ..db.context import tenant_tx
 
 log = logging.getLogger("wds.plans")
 
@@ -207,7 +207,7 @@ async def retention_prune(pools, batch: int | None = None) -> int:
             row = await org_plan(tc, org_id)
         if row is None:
             continue
-        cutoff = datetime.now(timezone.utc) - timedelta(
+        cutoff = datetime.now(UTC) - timedelta(
             days=retention_days(row))
         while True:
             async with tenant_tx(pools.system, org_id) as tc:
@@ -216,12 +216,12 @@ async def retention_prune(pools, batch: int | None = None) -> int:
             if n < batch:
                 break
         async with tenant_tx(pools.system, org_id) as tc:
-            await rollup.prune_rollups(tc, retention_days(row), datetime.now(timezone.utc))
+            await rollup.prune_rollups(tc, retention_days(row), datetime.now(UTC))
         longest = max(longest, retention_days(row))
     if total:
         log.info("tag_history pruned by plan retention", extra={"rows": total})
     if longest:  # whole months past every plan's window are dropped outright - but only once archived and verified
-        cutoff = datetime.now(timezone.utc) - timedelta(days=longest)
+        cutoff = datetime.now(UTC) - timedelta(days=longest)
         if await archive.archive_before_drop(pools, cutoff):
             await rollup.drop_expired_partitions(pools, longest)
         else:

@@ -1,3 +1,4 @@
+# ruff: noqa: B008  # FastAPI Depends/Query in route defaults
 """Decisions (F10): record which option a person chose and why.
 
 A person always decides: this module only stores the choice, the reason and a

@@ -1,24 +1,21 @@
+# ruff: noqa: B008  # FastAPI Depends/Query in route defaults
 """v2 admin API: dashboards and notebooks — saved boards and shared notes. Moved verbatim from main.py."""
 
 from __future__ import annotations
 
-from ..iam.auth import Principal
+import json
+from datetime import datetime
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import Response
+from pydantic import BaseModel, Field, field_validator
+
 from ..db import audit
 from ..db.util import iso_z
-from ..iam.security import ForbiddenError
-from datetime import datetime
-from fastapi import Depends
-from fastapi import HTTPException
-from fastapi import Request
-from fastapi.responses import Response
-from pydantic import BaseModel
-from pydantic import Field
-from pydantic import field_validator
-from uuid import UUID
-import json
 from ..deps import (
-    CONFIG_ROLES,
     _OPERATE,
+    CONFIG_ROLES,
     _effective_org_roles,
     _mutation_gate,
     _uuid_or_404,
@@ -26,7 +23,8 @@ from ..deps import (
     org_tx,
     require_user,
 )
-from fastapi import APIRouter
+from ..iam.auth import Principal
+from ..iam.security import ForbiddenError
 
 router = APIRouter()
 

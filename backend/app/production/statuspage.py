@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from fastapi import APIRouter, Request
 
@@ -31,7 +31,7 @@ log = logging.getLogger("wds.status")
 
 router = APIRouter()
 
-_BOOT_TS = datetime.now(timezone.utc)
+_BOOT_TS = datetime.now(UTC)
 
 
 def _m():

@@ -81,7 +81,7 @@ async def _flush_tele_batch(st: State, batch: list[tuple] | None) -> None:
         return
     try:
         await record_batch(st, list(batch))
-    except Exception:  # noqa: BLE001 — one bad batch must not kill ingest
+    except Exception:
         log.exception("ingest telemetry batch error", extra={"batch_size": len(batch)})
     finally:
         batch.clear()
@@ -101,7 +101,7 @@ async def ingest_worker(st: State) -> None:
         for msg in drained:
             try:
                 await _handle_message(st, msg, batch=tele_batch)
-            except Exception:  # noqa: BLE001 — one bad message must not kill ingest
+            except Exception:
                 log.exception("ingest error", extra={"topic": getattr(msg, "topic", "?")})
         await _flush_tele_batch(st, tele_batch)
 
@@ -211,7 +211,7 @@ def _parse_telemetry(st: State, msg, edge, path: str) -> tuple | None:
         return None
     try:
         payload = TelemetryMsg.model_validate_json(msg.payload)
-    except Exception:
+    except Exception:  # noqa: BLE001
         _count(
             st, "telemetry_bad_payload", "bad telemetry payload", topic=msg.topic
         )

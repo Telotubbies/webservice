@@ -1,28 +1,20 @@
+# ruff: noqa: B008  # FastAPI Depends/Query in route defaults
 """v2 admin API: memberships + invites (member:manage). Moved verbatim from main.py."""
 
 from __future__ import annotations
 
-from ..iam import consents
-from ..iam.auth import Principal
-from ..db import audit
-from ..db.context import global_tx
-from ..db.context import invite_tx
-from ..db.context import tenant_tx
-from ..db.context import user_tx
-from ..db.util import iso_z
-from ..db.util import utcnow
-from ..iam.security import ForbiddenError
-from fastapi import Depends
-from fastapi import HTTPException
-from fastapi import Request
-from pydantic import BaseModel
-from pydantic import Field
-from pydantic import field_validator
-from uuid import UUID
 import hashlib
 import json
 import secrets
 import uuid
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, HTTPException, Request
+from pydantic import BaseModel, Field, field_validator
+
+from ..db import audit
+from ..db.context import global_tx, invite_tx, tenant_tx, user_tx
+from ..db.util import iso_z, utcnow
 from ..deps import (
     _CONFIG,
     _effective_org_roles,
@@ -33,7 +25,9 @@ from ..deps import (
     require_user,
     st,
 )
-from fastapi import APIRouter
+from ..iam import consents
+from ..iam.auth import Principal
+from ..iam.security import ForbiddenError
 
 router = APIRouter()
 
@@ -135,10 +129,9 @@ async def v2_patch_member(org: str, user_id: str, body: MemberPatch,
         if target["user_id"] == p.user_id and (
                 body.disabled or (body.role and body.role != target["role"])):
             raise HTTPException(400, "cannot change your own role or disable yourself")
-        if caller_role != "owner":
-            # an admin may not demote/disable an owner, nor mint a new one
-            if target["role"] == "owner" or body.role == "owner":
-                raise ForbiddenError("owner rows are managed by owners")
+        # an admin may not demote/disable an owner, nor mint a new one
+        if caller_role != "owner" and (target["role"] == "owner" or body.role == "owner"):
+            raise ForbiddenError("owner rows are managed by owners")
         if body.role is not None and target["role"] == "owner" \
                 and body.role != "owner":
             owners = await tc.fetchval(

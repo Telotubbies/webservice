@@ -116,14 +116,15 @@ def run_inspect(path: Path, timeout_s: float = 30.0, mem_mb: int = 2048) -> dict
     """inspect_onnx in a bounded subprocess."""
     code = (
         "import json,sys\n"
-        "try:\n import resource; resource.setrlimit(resource.RLIMIT_AS,(%d<<20,%d<<20))\nexcept Exception: pass\n"
+        f"try:\n import resource; resource.setrlimit(resource.RLIMIT_AS,({mem_mb}<<20,{mem_mb}<<20))\nexcept Exception: pass\n"
         "from app.vision.inspect import inspect_onnx, InspectError\n"
         "try:\n print(json.dumps({'ok':inspect_onnx(__import__('pathlib').Path(sys.argv[1]))}))\n"
         "except InspectError as e:\n print(json.dumps({'err':[e.code,e.message]}))\n"
-    ) % (mem_mb, mem_mb)
+    )
     try:
         r = subprocess.run([sys.executable, "-c", code, str(path)], capture_output=True, text=True,
-                           timeout=timeout_s, cwd=str(Path(__file__).resolve().parents[2]))
+                           timeout=timeout_s, cwd=str(Path(__file__).resolve().parents[2]),
+                           check=False)
     except subprocess.TimeoutExpired:
         raise InspectError("timeout", "inspecting the file took too long") from None
     try:

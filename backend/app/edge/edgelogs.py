@@ -1,3 +1,4 @@
+# ruff: noqa: B008  # FastAPI Depends/Query in route defaults
 """Edge logs (roadmap Phase 4 "Logs — make real").
 
 Ingest contract (implemented by the edge bridge / publisher work stream):
@@ -31,7 +32,7 @@ from __future__ import annotations
 
 import json
 import logging
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -64,7 +65,7 @@ async def _user(request: Request):
 def _entry_ts(v) -> datetime | None:
     if isinstance(v, (int, float)) and not isinstance(v, bool):
         try:
-            return datetime.fromtimestamp(v, tz=timezone.utc)
+            return datetime.fromtimestamp(v, tz=UTC)
         except (OverflowError, OSError, ValueError):
             return None
     if isinstance(v, str):
@@ -123,7 +124,7 @@ async def ingest_edge_log(st, org_id: UUID, site_id: UUID, edge_id: UUID,
     entries = parse_log_batch(payload)
     if not entries:
         return
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     entries = [e for e in entries
                if -(MAX_FUTURE_S) < (e["ts"] - now).total_seconds() < MAX_AGE_S]
     if not entries:
@@ -169,8 +170,8 @@ async def list_edge_logs(org: str, request: Request, p=Depends(_user),
         except (ValueError, AttributeError):
             raise HTTPException(400, "bad_cursor") from None
     needle = f"%{q}%" if q else None
-    t_from = from_.astimezone(timezone.utc) if from_ else None
-    t_to = to.astimezone(timezone.utc) if to else None
+    t_from = from_.astimezone(UTC) if from_ else None
+    t_to = to.astimezone(UTC) if to else None
 
     args: list = [edge_id, levels, needle, t_from, t_to]
     cur_sql = ""

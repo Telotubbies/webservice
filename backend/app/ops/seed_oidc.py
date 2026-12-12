@@ -111,7 +111,7 @@ def _wait_keycloak(timeout_s: float = 90) -> None:
             with urllib.request.urlopen(url, timeout=5) as r:
                 if r.status == 200:
                     return
-        except Exception:  # noqa: BLE001
+        except Exception:  # noqa: BLE001, S110
             pass
         if time.monotonic() > deadline:
             raise TimeoutError(f"keycloak realm '{REALM}' not reachable at {url}")

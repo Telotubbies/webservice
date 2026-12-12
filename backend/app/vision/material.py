@@ -1,3 +1,4 @@
+# ruff: noqa: B008  # FastAPI Depends/Query in route defaults
 """Material (gravel / sand) decision settings, metrics and decision history.
 
 One decision per truck dump, not per frame: the edge keeps a presence gate
@@ -184,17 +185,18 @@ async def metrics(org: str, request: Request, camera: str | None = None,
     # ~120 buckets whatever the window, so the chart cost is flat
     step = max(10, minutes * 60 // 120)
     sql = (
-        "SELECT to_timestamp(floor(extract(epoch FROM ts) / %d) * %d) AS t,"
+        f"SELECT to_timestamp(floor(extract(epoch FROM ts) / {step}) * {step}) AS t,"
         " avg(fps) AS fps, avg(latency_ms) AS lat_avg,"
         " percentile_cont(0.5) WITHIN GROUP (ORDER BY latency_ms) AS lat_p50,"
         " percentile_cont(0.95) WITHIN GROUP (ORDER BY latency_ms) AS lat_p95,"
         " sum(infer_n)::bigint AS infer_n, sum(det_n)::bigint AS det_n,"
         " count(*) FILTER (WHERE gate = 'present')::int AS present_n, count(*)::int AS n"
-        " FROM vision_metrics WHERE org_id=$1 AND ts > now() - make_interval(mins => $2)%s"
-        " GROUP BY 1 ORDER BY 1" % (step, step, cam))
+        f" FROM vision_metrics WHERE org_id=$1 AND ts > now() - make_interval(mins => $2){cam}"
+        " GROUP BY 1 ORDER BY 1"
+    )
     async with tenant_tx(m.st(request).pools.app, org_id) as tc:
         rows = await tc.fetch(sql, *args)
-    f = lambda x: None if x is None else round(float(x), 2)  # noqa: E731
+    f = lambda x: None if x is None else round(float(x), 2)
     return {"step_s": step, "items": [
         {"t": iso_z(r["t"]), "fps": f(r["fps"]), "lat_avg": f(r["lat_avg"]), "lat_p50": f(r["lat_p50"]),
          "lat_p95": f(r["lat_p95"]), "infer_n": r["infer_n"], "det_n": r["det_n"],

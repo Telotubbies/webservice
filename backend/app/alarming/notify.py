@@ -1,3 +1,4 @@
+# ruff: noqa: B008  # FastAPI Depends/Query in route defaults
 """Outbound notifications + alarm lifecycle (roadmap §7 Phase 3).
 
 Channels (§3.1): email (stdlib smtplib via executor, STARTTLS), LINE Messaging
@@ -46,7 +47,7 @@ import time
 import urllib.error
 import urllib.request
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 from email.message import EmailMessage
 from typing import Literal
 from urllib.parse import urlsplit
@@ -336,14 +337,14 @@ def _levels(v) -> list[dict]:
     prev = -1
     for lv in v:
         if not isinstance(lv, dict):
-            raise ValueError("level must be an object")
+            raise ValueError("level must be an object")  # noqa: TRY004
         m = lv.get("after_minutes")
         if not isinstance(m, (int, float)) or isinstance(m, bool) or not (1 <= m <= 10080):
             raise ValueError("after_minutes must be 1..10080")
         if m <= prev:
             raise ValueError("after_minutes must be strictly increasing")
         prev = m
-        def _ids(k):
+        def _ids(k, lv=lv):
             ids = lv.get(k) or []
             if not isinstance(ids, list) or len(ids) > 20:
                 raise ValueError(f"{k} must be <= 20 ids")
@@ -620,7 +621,7 @@ async def _job_send_email(st, payload: dict) -> None:
                 await _send_email_async(smtp, to, subject, body, atts)
                 await _record_delivery(tc.conn, org_id, ch_id, None, "email",
                                        f"{len(to)} recipient(s)", "sent")
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:
                 await _record_delivery(tc.conn, org_id, ch_id, None, "email",
                                        f"{len(to)} recipient(s)", "failed",
                                        error=type(e).__name__)
@@ -1126,7 +1127,7 @@ async def ack_preview(token: str, request: Request):
     m = _m()
     try:  # authenticate first: an anonymous caller must not tell a bad token from a good one
         p = await m._authenticate(request)
-    except Exception:
+    except Exception:  # noqa: BLE001
         raise HTTPException(401, "auth_required") from None
     parsed = parse_ack_token(token)
     if parsed is None:
@@ -1161,10 +1162,10 @@ async def ack_by_token(token: str, request: Request):
     parsed = parse_ack_token(token)
     if parsed is None:
         raise HTTPException(404, "link not found")
-    org_id, alarm_id, jti, exp = parsed
+    org_id, alarm_id, jti, _exp = parsed
     try:
         p = await m._authenticate(request)
-    except Exception:
+    except Exception:  # noqa: BLE001
         raise HTTPException(401, "auth_required") from None
     m._v2_org(str(org_id), p, m._OPERATE)
     await m._mutation_gate(request, p.user_id)
@@ -1612,7 +1613,7 @@ def _quality(rows: list, hours: float, operators: int) -> dict:
     for r in rows:
         by_rule.setdefault(r["rule_id"] or r["rule"], []).append(r)
     rule_rows = []
-    for rid, lst in by_rule.items():
+    for lst in by_rule.values():
         lst.sort(key=lambda x: x["raised_at"])
         # chattering: >= 3 activations inside any 60 s window
         chatter = 0

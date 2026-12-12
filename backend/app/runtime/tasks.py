@@ -53,7 +53,7 @@ async def _every(seconds: float, fn, name: str) -> None:
         await asyncio.sleep(seconds)
         try:
             await fn()
-        except Exception:  # noqa: BLE001
+        except Exception:
             log.exception(f"{name} failed")
 
 
@@ -293,17 +293,15 @@ async def ws_fanout_consumer(st: State) -> None:
 
         consumer_tag = await queue.consume(_on_message, no_ack=True)
         await asyncio.Future()
-    except asyncio.CancelledError:
-        raise
     finally:
         if queue is not None and consumer_tag is not None:
             try:
                 await queue.cancel(consumer_tag)
-            except Exception:  # noqa: BLE001
+            except Exception:
                 log.warning("ws fan-out consumer cancel failed", exc_info=True)
         try:
             await channel.close()
-        except Exception:  # noqa: BLE001
+        except Exception:
             log.warning("ws fan-out channel close failed", exc_info=True)
 
 

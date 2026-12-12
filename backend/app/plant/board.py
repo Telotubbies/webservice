@@ -1,3 +1,4 @@
+# ruff: noqa: B008  # FastAPI Depends/Query in route defaults
 """Plant board: the 2D SCADA board built from side captures of each 3D part.
 
 One draft per (site, model) is edited; publish freezes it as the next version

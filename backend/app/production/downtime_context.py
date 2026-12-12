@@ -1,7 +1,7 @@
+# ruff: noqa: B008  # FastAPI Depends/Query in route defaults
 from __future__ import annotations
 
 from datetime import timedelta
-from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 

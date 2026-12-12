@@ -13,7 +13,8 @@ import hmac
 import json
 import math
 import time
-from typing import AsyncIterator, Awaitable, Callable, NamedTuple
+from collections.abc import AsyncIterator, Awaitable, Callable
+from typing import NamedTuple
 from uuid import UUID
 
 from ..core import config
@@ -178,11 +179,13 @@ class FrameRelay:
     async def owns(self, edge_id: UUID, camera_id: UUID) -> bool:
         now = time.monotonic()
         hit = self._owned.get(edge_id)
-        if hit is None or now - hit[0] > self._ttl or camera_id not in hit[1]:
-            # refresh on expiry AND on a miss, so a camera created a moment ago works at once
-            if hit is None or now - hit[0] > 1.0:
-                hit = (now, set(await self._lookup(edge_id)))
-                self._owned[edge_id] = hit
+        # refresh on expiry AND on a miss, so a camera created a moment ago works at once
+        if (
+            (hit is None or now - hit[0] > self._ttl or camera_id not in hit[1])
+            and (hit is None or now - hit[0] > 1.0)
+        ):
+            hit = (now, set(await self._lookup(edge_id)))
+            self._owned[edge_id] = hit
         return camera_id in hit[1]
 
     async def on_frame(self, edge_id: UUID, camera_id: UUID, jpeg: bytes) -> bool:
@@ -204,5 +207,5 @@ class FrameRelay:
             self._waiters.setdefault(camera_id, []).append(fut)
             try:
                 await asyncio.wait_for(fut, timeout=1.0)
-            except asyncio.TimeoutError:
+            except TimeoutError:
                 pass

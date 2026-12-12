@@ -1,3 +1,4 @@
+# ruff: noqa: B008  # FastAPI Depends/Query in route defaults
 """Edge gateway provisioning, credential rotation, enrollment, and disable routes."""
 
 from __future__ import annotations

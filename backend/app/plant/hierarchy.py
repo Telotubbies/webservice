@@ -1,3 +1,4 @@
+# ruff: noqa: B008  # FastAPI Depends/Query in route defaults
 """ISA-95 hierarchy (Site > Area > Line > Equipment) and per-area command rights.
 
 Reads are open to any org member; writes need config:write. Grants are not

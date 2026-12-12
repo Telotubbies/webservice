@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import math
 import time
 import urllib.request
 from uuid import UUID
@@ -32,7 +33,7 @@ def _post(payload: dict) -> dict:
         config.INFERENCE_URL, data=json.dumps(payload).encode(), method="POST",
         headers={"Content-Type": "application/json",
                  **({"Authorization": f"Bearer {config.INFERENCE_API_KEY}"} if config.INFERENCE_API_KEY else {})})
-    with urllib.request.urlopen(req, timeout=config.INFERENCE_TIMEOUT_S) as r:  # noqa: S310 — operator-set URL
+    with urllib.request.urlopen(req, timeout=config.INFERENCE_TIMEOUT_S) as r:
         return json.loads(r.read(1_000_000))
 
 
@@ -44,7 +45,7 @@ def _clean(body: dict) -> tuple[str, list[dict]]:
             score = float(r.get("score"))
         except (TypeError, ValueError):
             continue
-        if score != score:  # NaN
+        if math.isnan(score):
             continue
         out.append({"tag": str(r["tag"])[:200] if r.get("tag") else None,
                     "label": str(r.get("label", ""))[:80], "score": max(0.0, min(1.0, score)),
@@ -68,7 +69,7 @@ async def latest(org_id: UUID, features: list[dict]) -> dict:
             body = await asyncio.to_thread(_post, {"org_id": str(org_id), "ts": res["ts"], "tags": features})
             res["model"], res["results"] = _clean(body)
             res["error"] = None
-        except Exception as exc:  # model down must not break the page
+        except Exception as exc:  # noqa: BLE001 — model down must not break the page
             res.update(model="", results=[], error=type(exc).__name__)
         res["latency_ms"] = round((time.monotonic() - t0) * 1000)
         _cache[org_id] = {**res, "_at": time.monotonic()}

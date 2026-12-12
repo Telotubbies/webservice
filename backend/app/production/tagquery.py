@@ -1,3 +1,4 @@
+# ruff: noqa: B008  # FastAPI Depends/Query in route defaults
 """Read-only tag-history query + per-tag stats (roadmap Phase 4 "Query" and
 "Metrics summary — make real").
 
@@ -23,7 +24,7 @@ from __future__ import annotations
 import csv
 import io
 import logging
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -53,8 +54,8 @@ async def _user(request: Request):
 
 
 def _window(from_: datetime | None, to: datetime | None) -> tuple[datetime, datetime]:
-    t_to = (to or datetime.now(timezone.utc)).astimezone(timezone.utc)
-    t_from = (from_ or t_to).astimezone(timezone.utc)
+    t_to = (to or datetime.now(UTC)).astimezone(UTC)
+    t_from = (from_ or t_to).astimezone(UTC)
     if t_from >= t_to:
         raise HTTPException(422, "bad_range")
     return t_from, t_to
@@ -132,7 +133,7 @@ async def tag_history(org: str, site: str, request: Request, p=Depends(_user),
         b = bucket_s or max(1, int((t_to - t_from).total_seconds()) // 200 or 1)
         if (t_to - t_from).total_seconds() / b > MAX_BUCKETS:
             raise HTTPException(422, "too_many_buckets")
-        source = pick_source(b, t_from, datetime.now(timezone.utc))
+        source = pick_source(b, t_from, datetime.now(UTC))
         if source == "raw":
             rows = await tc.fetch(
                 "SELECT to_timestamp(floor(extract(epoch from ts)/$4)*$4) AS bucket,"
@@ -179,9 +180,9 @@ async def tag_stats(org: str, site: str, request: Request, p=Depends(_user),
     m = _m()
     org_id = m._v2_org(org, p, m._READ)
     site_id = m._uuid_or_404(site, "site")
-    t_to = (to or datetime.now(timezone.utc)).astimezone(timezone.utc)
-    t_from = (from_.astimezone(timezone.utc)
-              if from_ else datetime.fromtimestamp(0, timezone.utc))
+    t_to = (to or datetime.now(UTC)).astimezone(UTC)
+    t_from = (from_.astimezone(UTC)
+              if from_ else datetime.fromtimestamp(0, UTC))
     if t_from >= t_to:
         raise HTTPException(422, "bad_range")
 

@@ -1,3 +1,4 @@
+# ruff: noqa: B008  # FastAPI Depends/Query in route defaults
 """Derived (calculated) tag API — spec 2026-10-19 §7.
 
   POST   /api/v1/orgs/{org}/sites/{site}/formulas/validate   any member
@@ -15,7 +16,7 @@ from __future__ import annotations
 import contextlib
 import json
 import re
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
 import asyncpg
@@ -28,8 +29,15 @@ from ..db.context import tenant_tx
 from ..db.util import finite_or_none, iso_z
 from ..tenancy import plans
 from . import derived as derived_mod
-from .formula import (FormulaError, WindowStore, check_variables, combine_quality,
-                      compile_formula, evaluate, find_cycle_or_depth)
+from .formula import (
+    FormulaError,
+    WindowStore,
+    check_variables,
+    combine_quality,
+    compile_formula,
+    evaluate,
+    find_cycle_or_depth,
+)
 
 router = APIRouter()
 
@@ -117,7 +125,7 @@ async def _preview(tc, c, used: dict, rows: dict) -> dict:
     latest = {r["tag_id"]: r for r in await tc.fetch(
         "SELECT tag_id, v, q, ts FROM tag_latest WHERE tag_id = ANY($1::uuid[])",
         list(set(used.values())))}
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     env, qs, shown = {}, [], []
     for var, tid in used.items():
         cur = latest.get(tid)

@@ -160,15 +160,15 @@ class ConsumerHandle:
         self._stopped = True
         try:
             await self._queue.cancel(self.consumer_tag)
-        except Exception:  # noqa: BLE001
+        except Exception:
             log.warning("consumer cancel failed queue=%s", self.queue_name, exc_info=True)
         try:
             await asyncio.wait_for(self._idle_event.wait(), timeout=timeout)
-        except asyncio.TimeoutError:
+        except TimeoutError:
             log.warning("consumer drain timed out queue=%s", self.queue_name)
         try:
             await self._channel.close()
-        except Exception:  # noqa: BLE001
+        except Exception:
             log.warning("consumer channel close failed queue=%s", self.queue_name, exc_info=True)
 
 
@@ -361,7 +361,7 @@ class Broker:
                 try:
                     raw = json.loads(message.body.decode("utf-8"))
                     if not isinstance(raw, dict):
-                        raise ValueError("message payload must be a JSON object")
+                        raise ValueError("message payload must be a JSON object")  # noqa: TRY004
                 except (UnicodeDecodeError, json.JSONDecodeError, ValueError) as exc:
                     log.warning("dead-lettering malformed message queue=%s err=%s", queue_name, exc)
                     await message.nack(requeue=False)
@@ -381,7 +381,7 @@ class Broker:
                         exc,
                     )
                     await message.nack(requeue=False)
-                except Exception:  # noqa: BLE001
+                except Exception:
                     log.exception(
                         "requeuing transient error queue=%s corr=%s",
                         queue_name,
@@ -410,13 +410,13 @@ class Broker:
         if self._pub_channel is not None:
             try:
                 await self._pub_channel.close()
-            except Exception:  # noqa: BLE001
+            except Exception:
                 log.warning("publisher channel close failed", exc_info=True)
             self._pub_channel = None
 
         if self._connection is not None:
             try:
                 await self._connection.close()
-            except Exception:  # noqa: BLE001
+            except Exception:
                 log.warning("broker connection close failed", exc_info=True)
             self._connection = None

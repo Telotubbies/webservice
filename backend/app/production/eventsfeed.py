@@ -1,3 +1,4 @@
+# ruff: noqa: B008  # FastAPI Depends/Query in route defaults
 """Unified org event feed (roadmap Phase 4 "Events — make real").
 
 `GET /api/v1/orgs/{org}/events` merges the four real event sources into one
@@ -19,13 +20,13 @@ from __future__ import annotations
 
 import base64
 import logging
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
 from ..db.context import tenant_tx
-from ..db.util import iso_z, parse_ts
+from ..db.util import iso_z
 
 log = logging.getLogger("wds.eventsfeed")
 
@@ -98,7 +99,7 @@ def encode_cursor(ts: datetime, row_id: str) -> str:
 def decode_cursor(raw: str) -> tuple[datetime, str]:
     try:
         us_s, row_id = base64.urlsafe_b64decode(raw.encode()).decode().split("|", 1)
-        ts = datetime.fromtimestamp(int(us_s) / 1_000_000, tz=timezone.utc)
+        ts = datetime.fromtimestamp(int(us_s) / 1_000_000, tz=UTC)
         if not row_id:
             raise ValueError
         return ts, row_id
@@ -134,8 +135,8 @@ async def events(org: str, request: Request, p=Depends(_user),
     else:
         types = sorted(EVENT_TYPES)
     site_id: UUID | None = m._uuid_or_404(site, "site") if site else None
-    t_from = from_.astimezone(timezone.utc) if from_ else None
-    t_to = to.astimezone(timezone.utc) if to else None
+    t_from = from_.astimezone(UTC) if from_ else None
+    t_to = to.astimezone(UTC) if to else None
     if t_from and t_to and t_from > t_to:
         raise HTTPException(422, "bad_range")
     cur = decode_cursor(cursor) if cursor else None

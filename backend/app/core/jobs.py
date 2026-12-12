@@ -12,7 +12,7 @@ from __future__ import annotations
 import json
 import logging
 from collections.abc import Sequence
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 from .broker import (
@@ -95,7 +95,7 @@ async def enqueue(conn, kind: str, payload: dict, *, org_id=None,
         "INSERT INTO jobs (org_id, kind, payload, run_at, max_attempts)"
         " VALUES ($1, $2, $3, $4, $5) RETURNING id",
         org_id, kind, json.dumps(payload),
-        run_at or datetime.now(timezone.utc), max_attempts)
+        run_at or datetime.now(UTC), max_attempts)
 
 
 _CLAIM = """

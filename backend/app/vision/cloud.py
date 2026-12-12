@@ -45,7 +45,7 @@ def _call(method: str, path: str, body: bytes | None = None,
     req = urllib.request.Request(_base() + path, data=body, method=method,
                                  headers={"Content-Type": ctype} if body is not None else {})
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as r:  # noqa: S310 — operator-set URL
+        with urllib.request.urlopen(req, timeout=timeout) as r:
             raw = r.read(MAX_RESP)
     except urllib.error.HTTPError as e:
         raise CloudInferError(f"model server answered {e.code}") from None
@@ -62,10 +62,7 @@ def _ensure(version_row, edge_id: UUID) -> None:
     vid = str(version_row["id"])
     if vid in _loaded:
         return
-    try:
-        health = _call("GET", "/v1/health")
-    except CloudInferError:
-        raise
+    health = _call("GET", "/v1/health")
     if vid in (health.get("loaded") or []):
         _loaded.add(vid)
         return
@@ -76,10 +73,7 @@ def _ensure(version_row, edge_id: UUID) -> None:
         "imgsz": version_row["imgsz"], "classes": version_row["classes"]}).encode())
     # loading is async on the server; the caller's infer will retry briefly
     for _ in range(40):
-        try:
-            h = _call("GET", "/v1/health")
-        except CloudInferError:
-            raise
+        h = _call("GET", "/v1/health")
         if vid in (h.get("loaded") or []):
             _loaded.add(vid)
             return

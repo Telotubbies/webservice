@@ -23,8 +23,15 @@ from uuid import UUID
 from ..core import config
 from ..db.context import active_org_ids, tenant_tx
 from ..db.util import utcnow
-from .formula import (Compiled, FormulaError, WindowStore, check_variables,
-                      combine_quality, compile_formula, evaluate)
+from .formula import (
+    Compiled,
+    FormulaError,
+    WindowStore,
+    check_variables,
+    combine_quality,
+    compile_formula,
+    evaluate,
+)
 
 log = logging.getLogger("wds.derived")
 
@@ -166,7 +173,7 @@ class DerivedEngine:
             try:
                 await self.emit(tag, e.org_id, e.site_id, out[0], out[1], now)
                 n += 1
-            except Exception:  # noqa: BLE001 — one tag must not stop the rest
+            except Exception:
                 log.exception("derived emit failed", extra={"tag": str(tid)})
         return n
 
@@ -193,13 +200,13 @@ class DerivedEngine:
         if conn is not None:
             try:
                 await self.pools.system.release(conn)
-            except Exception:  # noqa: BLE001
+            except Exception:  # noqa: BLE001, S110
                 pass
 
     async def run_forever(self) -> None:
         try:
             await self.reload()
-        except Exception:  # noqa: BLE001
+        except Exception:
             log.exception("derived reload failed — will retry")
         while True:
             await asyncio.sleep(TICK_S)
@@ -208,7 +215,7 @@ class DerivedEngine:
             except asyncio.CancelledError:
                 await self._drop()
                 raise
-            except Exception:  # noqa: BLE001
+            except Exception:
                 log.exception("derived tick failed")
 
 

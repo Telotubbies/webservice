@@ -44,16 +44,16 @@ import json
 import logging
 import shutil
 import zipfile
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from uuid import UUID
 
 from ..core import config, egress, jobs
 from ..datasources import secretbox
-from ..lifecycle import export_manifest, offboarding
 from ..db import audit
 from ..db.context import global_tx, tenant_tx
 from ..db.util import utcnow
+from ..lifecycle import export_manifest, offboarding
 
 log = logging.getLogger("wds.workers")
 
@@ -182,7 +182,7 @@ async def _sweep_org(st, org_id: UUID, sources: dict[str, str]) -> int:
                 "SELECT last_ts, last_id FROM webhook_cursor"
                 " WHERE org_id=$1 AND source=$2 FOR UPDATE", org_id, event)
             ts = cur["last_ts"] if cur else datetime.min.replace(
-                tzinfo=timezone.utc)
+                tzinfo=UTC)
             last_id = cur["last_id"] if cur else UUID(int=0)
             rows = await tc.fetch(sql, ts, last_id, config.WEBHOOK_BATCH)
             for r in rows:
@@ -289,8 +289,8 @@ async def _deliver_webhook(st, payload: dict, job_id=None) -> None:
 # table -> query (run inside tenant_tx; RLS scopes rows to the org).
 _EXPORT_QUERIES = {
     "organization":
-        f"SELECT id, name, slug, plan, plan_limits, timezone, language,"
-        f"       created_at, trial_ends_at FROM organizations WHERE id=$1",
+        "SELECT id, name, slug, plan, plan_limits, timezone, language,"
+        "       created_at, trial_ends_at FROM organizations WHERE id=$1",
     "sites": "SELECT * FROM sites",
     "edges":
         # only columns wds_system is granted (0001's narrow column list)

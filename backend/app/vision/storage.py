@@ -6,8 +6,8 @@ from __future__ import annotations
 import contextlib
 import hashlib
 import os
+from collections.abc import AsyncIterator
 from pathlib import Path
-from typing import AsyncIterator
 from uuid import UUID
 
 from ..core import config
@@ -46,7 +46,7 @@ async def put_file(p: Path, chunks: AsyncIterator[bytes], max_bytes: int) -> tup
     p.parent.mkdir(parents=True, exist_ok=True)
     h, size = hashlib.sha256(), 0
     try:
-        with open(p, "wb") as f:
+        with open(p, "wb") as f:  # noqa: ASYNC230
             async for c in chunks:
                 size += len(c)
                 if size > max_bytes:

@@ -1,4 +1,5 @@
-﻿"""Integration API (F18): outbox view + replay, closed summaries (JSON/CSV), ERP id map,
+# ruff: noqa: B008  # FastAPI Depends/Query in route defaults
+"""Integration API (F18): outbox view + replay, closed summaries (JSON/CSV), ERP id map,
 connections, and the per-site data_origin switch.
 
 API keys reach the summary endpoints only with the `read:production` scope; a key with no
@@ -18,12 +19,12 @@ from pydantic import BaseModel, Field
 
 from ..core import egress
 from ..datasources import secretbox
-from . import connector as core
-from .connectors import csv_connector
-from .connectors.odoo import OdooConnector
 from ..db import audit
 from ..db.context import tenant_tx
 from ..db.util import iso_z
+from . import connector as core
+from .connectors import csv_connector
+from .connectors.odoo import OdooConnector
 
 router = APIRouter()
 _O = "/api/v1/orgs/{org}/integration"
@@ -317,6 +318,7 @@ async def sync_runs(org: str, request: Request, p=Depends(_user)):
 async def sync_odoo_all(pools) -> int:
     """Scheduled pull (read-only) for every enabled Odoo connection, org by org."""
     import logging
+
     from ..db.context import active_org_ids
     n = 0
     for org_id in await active_org_ids(pools.system):
@@ -330,6 +332,6 @@ async def sync_odoo_all(pools) -> int:
                     for ent in ("product", "work_center", "work_order"):
                         await core.sync_entity(tc, row["id"], conn, ent)
                         n += 1
-        except Exception:  # noqa: BLE001 - one org must not stop the sweep
+        except Exception:
             logging.getLogger("wds.integration").exception("odoo sync failed", extra={"org_id": str(org_id)})
     return n

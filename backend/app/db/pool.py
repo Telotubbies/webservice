@@ -41,7 +41,7 @@ async def _init_conn(conn: asyncpg.Connection) -> None:
 async def _close_pool(pool: asyncpg.Pool, timeout: float = CLOSE_TIMEOUT_S) -> None:
     try:
         await asyncio.wait_for(pool.close(), timeout=timeout)
-    except asyncio.TimeoutError:
+    except TimeoutError:
         pool.terminate()
 
 

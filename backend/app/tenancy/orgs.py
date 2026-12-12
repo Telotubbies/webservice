@@ -10,9 +10,9 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import asyncpg
 
-from ..iam import consents
 from ..db import audit
 from ..db.context import tenant_tx, user_tx
+from ..iam import consents
 
 RESERVED_SLUGS = frozenset({"admin", "api", "app", "new", "www", "support", "status"})
 LANGUAGES = frozenset({"en", "th"})

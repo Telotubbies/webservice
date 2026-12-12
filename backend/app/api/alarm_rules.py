@@ -1,21 +1,20 @@
+# ruff: noqa: B008  # FastAPI Depends/Query in route defaults
 """v2 admin API: alarm-rule CRUD scoped to a site's tags. Moved verbatim from main.py."""
 
 from __future__ import annotations
 
-from ..alarming.alarms import RULES_NOTIFY_CHANNEL
-from ..alarming.alarms import Rule, cleared, triggered
-from ..iam.auth import Principal
-from ..db import audit
-from fastapi import Depends
-from fastapi import HTTPException
-from fastapi import Request
-from fastapi.responses import Response
-from pydantic import BaseModel
-from pydantic import Field
-from datetime import datetime
 import math
+from datetime import datetime
+from itertools import pairwise
 from uuid import UUID
+
 import asyncpg
+from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import Response
+from pydantic import BaseModel, Field
+
+from ..alarming.alarms import RULES_NOTIFY_CHANNEL, Rule, cleared, triggered
+from ..db import audit
 from ..deps import (
     _CONFIG,
     _mutation_gate,
@@ -26,7 +25,7 @@ from ..deps import (
     require_user,
     st,
 )
-from fastapi import APIRouter
+from ..iam.auth import Principal
 
 router = APIRouter()
 
@@ -330,7 +329,7 @@ def backtest(kind: str, threshold, deadband: float, stale_s, rows: list) -> dict
     sliding-window replay when someone needs it."""
     fires: list[datetime] = []
     if kind == "stale":
-        for (a, _, _), (b, _, _) in zip(rows, rows[1:]):
+        for (a, _, _), (b, _, _) in pairwise(rows):
             if (b - a).total_seconds() > stale_s:
                 fires.append(b)
     else:

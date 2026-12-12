@@ -72,8 +72,8 @@ def trend_score(kind: str, samples: list[tuple[float, float]], now_t: float,
     the window is too thin / degenerate to judge (never trips on no data)."""
     if len(samples) < TREND_MIN_SAMPLES:
         return None
-    t0, v0 = samples[0]
-    t1, v1 = samples[-1]
+    _t0, v0 = samples[0]
+    _t1, v1 = samples[-1]
     if kind == "roc":
         return abs(v1 - v0)
     ys = [v for _, v in samples]
@@ -478,11 +478,10 @@ class AlarmEngine:
             "cleared_at": iso_z(r["cleared_at"]) if r["cleared_at"] else None,
             "version": r["version"],
             "shelved_until": iso_z(r["shelved_until"])
-            if "shelved_until" in r.keys() and r["shelved_until"] else None,
+            if r.get("shelved_until") else None,
             "assigned_to": str(r["assigned_to"])
-            if "assigned_to" in r.keys() and r["assigned_to"] else None,
-            "assigned_name": r["assigned_name"]
-            if "assigned_name" in r.keys() else None,
+            if r.get("assigned_to") else None,
+            "assigned_name": r.get("assigned_name"),
         }
 
     def _v1(self, r) -> dict:
@@ -500,11 +499,10 @@ class AlarmEngine:
             "acked_by": r["acked_by"],
             "version": r["version"],
             "shelved_until": iso_z(r["shelved_until"])
-            if "shelved_until" in r.keys() and r["shelved_until"] else None,
+            if r.get("shelved_until") else None,
             "assigned_to": str(r["assigned_to"])
-            if "assigned_to" in r.keys() and r["assigned_to"] else None,
-            "assigned_name": r["assigned_name"]
-            if "assigned_name" in r.keys() else None,
+            if r.get("assigned_to") else None,
+            "assigned_name": r.get("assigned_name"),
         }
 
     async def close_for_rule(self, tc: TenantConn, rule: Rule) -> int:
@@ -550,7 +548,7 @@ class _RuleReloader:
                 await self._engine.load_rules()
             except asyncio.CancelledError:
                 raise
-            except Exception:  # noqa: BLE001
+            except Exception:
                 log.exception("alarm rule reload failed")
             if not self._dirty:
                 return
@@ -580,7 +578,7 @@ async def rules_notify_listener(engine: AlarmEngine) -> None:
             raise ConnectionError("alarm_rules listener connection closed")
         except asyncio.CancelledError:
             raise
-        except Exception:  # noqa: BLE001
+        except Exception:
             log.exception("alarm_rules_changed listener down — retrying in 5s")
             await asyncio.sleep(5)
         finally:

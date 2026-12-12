@@ -11,15 +11,15 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import os
+from collections.abc import AsyncIterator, Iterator
 from pathlib import Path
-from typing import AsyncIterator, Iterator
 from uuid import UUID
 
 from ..core import config
 from ..vision.storage import TooLarge, put_file
 from .glb import MAX_GLB_BYTES
 
-__all__ = ["TooLarge", "MAX_GLB_BYTES", "key", "put", "delete", "open_stream", "exists"]
+__all__ = ["MAX_GLB_BYTES", "TooLarge", "delete", "exists", "key", "open_stream", "put"]
 
 
 def key(org_id: UUID, model_id: UUID) -> str:
@@ -71,7 +71,7 @@ def exists(org_id: UUID, model_id: UUID) -> bool:
         try:
             _s3().head_object(Bucket=config.PLANT_S3_BUCKET, Key=key(org_id, model_id))
             return True
-        except Exception:
+        except Exception:  # noqa: BLE001
             return False
     return _path(org_id, model_id).is_file()
 

@@ -24,7 +24,7 @@ import logging
 import os
 import secrets
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 import paho.mqtt.client as mqtt
@@ -194,7 +194,7 @@ class DynsecAdmin:
         try:
             self.client.loop_stop()
             self.client.disconnect()
-        except Exception:  # noqa: BLE001
+        except Exception:  # noqa: BLE001, S110
             pass
 
     # -- paho callbacks (network thread) --------------------------------------
@@ -273,7 +273,7 @@ class DynsecAdmin:
                     raise DynsecError(f"dynsec publish rc={info.rc}")
                 try:
                     body = await asyncio.wait_for(fut, timeout)
-                except asyncio.TimeoutError as exc:
+                except TimeoutError as exc:
                     raise DynsecError("dynsec request timed out") from exc
             finally:
                 self._pending.pop(corr, None)
@@ -440,13 +440,13 @@ class Reconciler:
             try:
                 await self.reconcile()
                 self.last_error = None
-            except Exception as exc:  # noqa: BLE001
+            except Exception as exc:
                 self.last_error = str(exc)
                 log.exception("dynsec reconcile failed")
             self._wake.clear()
             try:
                 await asyncio.wait_for(self._wake.wait(), timeout=self.reconcile_s)
-            except asyncio.TimeoutError:
+            except TimeoutError:
                 pass
 
     async def _listen(self) -> None:
@@ -465,7 +465,7 @@ class Reconciler:
                         await self.pools.system.release(conn)
             except asyncio.CancelledError:
                 raise
-            except Exception:  # noqa: BLE001
+            except Exception:
                 log.exception("wds_edges listener dropped — retrying")
                 await asyncio.sleep(5)
 
@@ -648,4 +648,4 @@ class Reconciler:
 
 
 def _utcnow():
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)

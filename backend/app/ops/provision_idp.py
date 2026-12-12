@@ -22,7 +22,15 @@ import logging
 import urllib.error
 
 from ..core import config
-from .seed_oidc import ADMIN, ADMIN_PW, KC_URL, REALM, _admin_req, _post_form, _wait_keycloak
+from .seed_oidc import (
+    ADMIN,
+    ADMIN_PW,
+    KC_URL,
+    REALM,
+    _admin_req,
+    _post_form,
+    _wait_keycloak,
+)
 
 log = logging.getLogger("backend.provision_idp")
 

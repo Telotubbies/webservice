@@ -28,7 +28,7 @@ ACTION_KINDS = ("plc_write", "counter", "alarm", "notify", "snapshot")
 
 def _num(v, lo: float, hi: float, what: str) -> float:
     if isinstance(v, bool) or not isinstance(v, (int, float)):
-        raise ValueError(f"{what} must be a number")
+        raise ValueError(f"{what} must be a number")  # noqa: TRY004
     f = float(v)
     if not math.isfinite(f) or not lo <= f <= hi:
         raise ValueError(f"{what} must be between {lo} and {hi}")
@@ -56,7 +56,7 @@ def validate_zone(zone) -> list[list[float]]:
 def validate_conditions(raw) -> dict:
     """Normalized conditions dict for the wire contract; ValueError on bad input."""
     if not isinstance(raw, dict):
-        raise ValueError("conditions must be an object")
+        raise ValueError("conditions must be an object")  # noqa: TRY004
     if set(raw) - {"class_ids", "min_score", "zone", "min_area",
                    "hold_frames", "hold_ms", "count_in_zone"}:
         raise ValueError("conditions has unknown keys")
@@ -101,7 +101,7 @@ def validate_actions(raw) -> list[dict]:
     out = []
     for a in raw:
         if not isinstance(a, dict):
-            raise ValueError("each action must be an object")
+            raise ValueError("each action must be an object")  # noqa: TRY004
         kind = a.get("kind")
         if kind not in ACTION_KINDS:
             raise ValueError(f"action kind must be one of {ACTION_KINDS}")
@@ -111,9 +111,7 @@ def validate_actions(raw) -> list[dict]:
         if kind == "plc_write":
             tag = _tag_path(a.get("tag_path"))
             value = a.get("value")
-            if isinstance(value, bool):
-                v = value
-            elif isinstance(value, (int, float)) and math.isfinite(float(value)):
+            if isinstance(value, bool) or isinstance(value, (int, float)) and math.isfinite(float(value)):
                 v = value
             else:
                 raise ValueError("plc_write needs a numeric or boolean value")

@@ -266,7 +266,7 @@ def _readable(path: str | None) -> bool:
     if not path:
         return False
     try:
-        return bool(open(path).read().strip())  # noqa: SIM115 — one-shot read
+        return bool(open(path).read().strip())
     except OSError:
         return False
 

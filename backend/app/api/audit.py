@@ -1,20 +1,18 @@
+# ruff: noqa: B008  # FastAPI Depends/Query in route defaults
 """v2 admin API: tenant-scoped audit-log export (JSON/CSV). Moved verbatim from main.py."""
 
 from __future__ import annotations
 
-from ..iam.auth import Principal
-from ..db.util import iso_z
-from ..db.util import parse_ts
-from fastapi import Depends
-from fastapi import HTTPException
-from fastapi import Query
-from fastapi import Request
-from fastapi.responses import Response
 import csv
 import io
 import json
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi.responses import Response
+
+from ..db.util import iso_z, parse_ts
 from ..deps import _CONFIG, _v2_org, org_tx, require_user
-from fastapi import APIRouter
+from ..iam.auth import Principal
 
 router = APIRouter()
 

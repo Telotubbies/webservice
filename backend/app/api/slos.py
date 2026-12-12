@@ -1,24 +1,28 @@
+# ruff: noqa: B008  # FastAPI Depends/Query in route defaults
 """v2 admin API: SLOs and correction windows on tags. Moved verbatim from main.py."""
 
 from __future__ import annotations
 
-from ..iam.auth import Principal
-from ..db import audit
-from ..db.util import iso_z
-from ..db.util import parse_ts
-from ..db.util import utcnow
 from datetime import timedelta
-from fastapi import Depends
-from fastapi import HTTPException
-from fastapi import Query
-from fastapi import Request
-from fastapi.responses import Response
-from pydantic import BaseModel
-from pydantic import Field
 from uuid import UUID
+
 import asyncpg
-from ..deps import _CONFIG, _mutation_gate, _uuid_or_404, _v2_org, org_tx, require_user, st
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi.responses import Response
+from pydantic import BaseModel, Field
+
+from ..db import audit
+from ..db.util import iso_z, parse_ts, utcnow
+from ..deps import (
+    _CONFIG,
+    _mutation_gate,
+    _uuid_or_404,
+    _v2_org,
+    org_tx,
+    require_user,
+    st,
+)
+from ..iam.auth import Principal
 
 router = APIRouter()
 

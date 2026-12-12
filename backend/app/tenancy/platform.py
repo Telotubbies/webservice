@@ -1,3 +1,4 @@
+# ruff: noqa: B008  # FastAPI Depends/Query in route defaults
 """Platform back-office (roadmap §11 7.1–7.3) — WDS staff only.
 
 Every route runs behind :func:`_admin` (platform_admins row for the caller,
@@ -21,12 +22,11 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
-from ..core import config
-from ..iam import orgguard
-from ..iam.auth import Principal
 from ..db import audit
 from ..db.context import global_tx, tenant_tx, user_tx
 from ..db.util import iso_z, utcnow
+from ..iam import orgguard
+from ..iam.auth import Principal
 from ..iam.security import ForbiddenError
 
 log = logging.getLogger("wds.platform")

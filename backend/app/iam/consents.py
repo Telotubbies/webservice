@@ -1,3 +1,4 @@
+# ruff: noqa: B008  # FastAPI Depends/Query in route defaults
 """Legal consent records (roadmap 8.1).
 
 Terms of Service + Privacy Policy (PDPA) consent is recorded per user with

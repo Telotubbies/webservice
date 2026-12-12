@@ -51,7 +51,7 @@ def results() -> list[tuple[UUID, dict]]:
             raw = f.read_bytes()[:RESULT_MAX_BYTES]
             doc = json.loads(raw)
             if not isinstance(doc, dict):
-                raise ValueError
+                raise ValueError  # noqa: TRY004
         except (OSError, ValueError):
             doc = {"ok": False, "error": "converter result unreadable"}
         out.append((jid, doc))

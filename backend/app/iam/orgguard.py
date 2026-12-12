@@ -67,7 +67,7 @@ async def _flags_now(pool) -> dict[UUID, tuple[bool, bool]]:
         async with global_tx(pool) as conn:
             rows = await conn.fetch(
                 "SELECT id, deleted_at, suspended_at FROM organizations")
-    except Exception:  # noqa: BLE001 — serve the stale map (fail open)
+    except Exception:
         log.exception("org flag refresh failed — serving stale map")
         return _flags
     _flags.clear()

@@ -1,3 +1,4 @@
+# ruff: noqa: B008  # FastAPI Depends/Query in route defaults
 """v1 compatibility shim REST routes (pinned to config.V1_ORG_ID / V1_SITE_ID)."""
 
 from __future__ import annotations

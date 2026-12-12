@@ -1,4 +1,5 @@
-﻿"""Model quality (F12): label the true material of a decision, confusion matrix
+# ruff: noqa: B008  # FastAPI Depends/Query in route defaults
+"""Model quality (F12): label the true material of a decision, confusion matrix
 from real reviewed decisions, camera drift, per-model activation gate, rollback.
 
 Predicted = the edge's `detail.decision`; true = what a reviewer saw.

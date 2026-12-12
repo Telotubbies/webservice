@@ -10,9 +10,7 @@ import csv
 import hashlib
 import io
 import json
-from datetime import datetime, timedelta, timezone
-
-from ..core import config
+from datetime import UTC, datetime, timedelta
 
 # Tables beyond workers._EXPORT_QUERIES. Secret-bearing / binary columns are never selected.
 EXTRA_QUERIES = {
@@ -68,10 +66,10 @@ async def collect_extra(tc, base_exported: set[str]) -> tuple[dict[str, list[dic
         "SELECT min(h.ts) FROM tag_history h JOIN tags t ON t.id=h.tag_id JOIN sites s ON s.id=t.site_id"
         " WHERE s.data_origin='production'")
     if first is not None:
-        m = datetime(first.year, first.month, 1, tzinfo=timezone.utc)
-        end = datetime.now(timezone.utc)
+        m = datetime(first.year, first.month, 1, tzinfo=UTC)
+        end = datetime.now(UTC)
         while m <= end:
-            nxt = datetime(m.year + (m.month == 12), m.month % 12 + 1, 1, tzinfo=timezone.utc)
+            nxt = datetime(m.year + (m.month == 12), m.month % 12 + 1, 1, tzinfo=UTC)
             buf = io.StringIO()
             w = csv.writer(buf)
             w.writerow(["tag_id", "ts", "q", "v"])
@@ -94,6 +92,6 @@ def manifest(json_tables: dict[str, list], csv_files: dict[str, str], errors: li
     files = [{"file": f"{n}.json", "rows": len(r), "sha256": sha256(json.dumps(r, default=str, ensure_ascii=False).encode())}
              for n, r in json_tables.items()]
     files += [{"file": n, "rows": c.count("\n") - 1, "sha256": sha256(c.encode())} for n, c in csv_files.items()]
-    return json.dumps({"generated_at": datetime.now(timezone.utc).isoformat(), "files": files,
+    return json.dumps({"generated_at": datetime.now(UTC).isoformat(), "files": files,
                        "includes_non_production": False, "not_exported_errors": errors, "undeclared_tables": missing,
                        "exempt_tables": sorted(EXEMPT)}, indent=2)
