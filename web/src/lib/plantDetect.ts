@@ -81,8 +81,8 @@ export function detectParts(inp: DetectInput): Candidate[] {
     const horiz = Math.max(x, z), wid = Math.min(x, z);
     const big = Math.max(x, y, z) >= 0.07 * F;
     if (!big || n.children.length === 0) return null;
-    // long low box -> belt
-    if (horiz >= 0.25 * F && horiz >= 4 * Math.max(wid, y) * 0.8 && y >= 0.012 * F && y <= 0.14 * F && wid <= 0.1 * F) {
+    // long low box -> belt (reject tall narrow rails/fences where width << height)
+    if (horiz >= 0.25 * F && horiz >= 4 * Math.max(wid, y) * 0.8 && y >= 0.012 * F && y <= 0.14 * F && wid >= 0.02 * F && wid <= 0.1 * F && wid >= 0.35 * y) {
       return { label: 'Belt conveyor', kind: 'conveyor', nodes: [i], params: { axis: 'auto' }, conf: 'med', reason: 'long low box' };
     }
     // tall slender -> silo / tank
@@ -162,6 +162,29 @@ export function detectParts(inp: DetectInput): Candidate[] {
   for (let k = out.length - 1; k >= 0; k--) {
     const c = out[k];
     if (c.conf === 'med' && c.kind !== 'pipe' && hi.some((h) => centreIn(c.nodes, h.nodes))) out.splice(k, 1);
+  }
+
+  // deduplicate vertically stacked geometric conveyors (e.g. skirtboard/cover frame
+  // sitting directly on top of the belt body): keep the lowest box on the same XZ footprint
+  const xzOverlap = (a: number, b: number) => {
+    const A = box(a), B = box(b);
+    if (!A || !B) return 0;
+    const ox = Math.max(0, Math.min(A.max[0], B.max[0]) - Math.max(A.min[0], B.min[0]));
+    const oz = Math.max(0, Math.min(A.max[2], B.max[2]) - Math.max(A.min[2], B.min[2]));
+    const minArea = Math.min((A.max[0] - A.min[0]) * (A.max[2] - A.min[2]), (B.max[0] - B.min[0]) * (B.max[2] - B.min[2]));
+    return minArea > 1e-6 ? (ox * oz) / minArea : 0;
+  };
+  for (let k = out.length - 1; k >= 0; k--) {
+    const c = out[k];
+    if (c.conf !== 'med' || c.kind !== 'conveyor') continue;
+    const cb = box(c.nodes[0]);
+    if (!cb) continue;
+    const shadowedByLower = out.some((other, j) => {
+      if (j === k || other.kind !== 'conveyor') return false;
+      const ob = box(other.nodes[0]);
+      return !!ob && ob.min[1] < cb.min[1] - 0.05 && xzOverlap(c.nodes[0], other.nodes[0]) >= 0.7;
+    });
+    if (shadowedByLower) out.splice(k, 1);
   }
 
   // number duplicates in plant order (left to right, then back to front)

@@ -84,6 +84,8 @@ interface PartRefs {
   pivots?: THREE.Group[];
   lumps?: THREE.Mesh[];
   beltAxis?: 'x' | 'z';
+  beltSurface?: { y0: number; y1: number; angle: number };
+  beltDist: number;
   gauge?: { fill: THREE.Mesh; base: number; height: number; mat: THREE.MeshStandardMaterial };
   heap?: { mesh: THREE.Mesh; base: number; height: number };
   lamp?: THREE.MeshBasicMaterial;
@@ -205,6 +207,50 @@ function concreteTexture(): THREE.CanvasTexture {
   const t = new THREE.CanvasTexture(c);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   return t;
+}
+
+/** Linear least-squares fit of belt surface Y across inner slices along the
+ *  belt's long axis, ignoring the outer end slices where drive motors/pulleys
+ *  protrude above the belt. Exported for unit tests. */
+export function fitBeltSlices(sliceMaxY: number[], fallbackY: number): { y0: number; y1: number } {
+  const nSlices = sliceMaxY.length;
+  const pts: [number, number][] = [];
+  const start = nSlices >= 4 ? 1 : 0;
+  const end = nSlices >= 4 ? nSlices - 1 : nSlices;
+  for (let s = start; s < end; s++) {
+    if (Number.isFinite(sliceMaxY[s])) pts.push([(s + 0.5) / nSlices, sliceMaxY[s]]);
+  }
+  if (pts.length < 2) return { y0: fallbackY, y1: fallbackY };
+  const n = pts.length;
+  let sx = 0, sy = 0, sxx = 0, sxy = 0;
+  for (const [x, y] of pts) { sx += x; sy += y; sxx += x * x; sxy += x * y; }
+  const denom = n * sxx - sx * sx;
+  const slope = Math.abs(denom) > 1e-9 ? (n * sxy - sx * sy) / denom : 0;
+  const intercept = (sy - slope * sx) / n;
+  return { y0: intercept, y1: intercept + slope };
+}
+
+function measureBeltSurface(objs: THREE.Object3D[], bb: THREE.Box3, ax: 'x' | 'z'): { y0: number; y1: number; angle: number } {
+  const SLICES = 10;
+  const maxY = new Array<number>(SLICES).fill(-Infinity);
+  const lo = bb.min[ax];
+  const span = Math.max(bb.max[ax] - bb.min[ax], 1e-6);
+  const v = new THREE.Vector3();
+  for (const root of objs) {
+    root.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh) return;
+      const pos = m.geometry.getAttribute('position');
+      if (!pos) return;
+      for (let i = 0; i < pos.count; i++) {
+        v.fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld);
+        const s = Math.min(SLICES - 1, Math.max(0, Math.floor(((v[ax] - lo) / span) * SLICES)));
+        if (v.y > maxY[s]) maxY[s] = v.y;
+      }
+    });
+  }
+  const { y0, y1 } = fitBeltSlices(maxY, bb.max.y);
+  return { y0, y1, angle: Math.atan2(y1 - y0, span) };
 }
 
 /** world units across the plant's long side (the model is normalized to this) */
@@ -500,7 +546,7 @@ export async function buildScene(canvas: HTMLCanvasElement, input: SceneInput): 
       const ref: PartRefs = {
         key, part, behavior, root, nodes: objs, driven,
         glow: glow as PartRefs['glow'], halo: halo as PartRefs['halo'], edge: cage, bb,
-        active: false, speed: 1, level: 0, slideTarget: null, slideF: 0, alarmSev: null, alarmPulse: false,
+        active: false, speed: 1, level: 0, slideTarget: null, slideF: 0, beltDist: 0, alarmSev: null, alarmPulse: false,
       };
 
       if (behavior === 'spin') {
@@ -578,6 +624,7 @@ export async function buildScene(canvas: HTMLCanvasElement, input: SceneInput): 
           ref.lumps.push(l);
         }
         ref.beltAxis = axis;
+        ref.beltSurface = measureBeltSurface(objs, bb, axis);
       } else if (behavior === 'level') {
         // gauge on the corner facing the camera: track + fill
         const h = size.y * 0.9;
@@ -656,20 +703,36 @@ export async function buildScene(canvas: HTMLCanvasElement, input: SceneInput): 
       equipment.push(ref);
     });
     // place the belt lumps once so a stopped belt still shows its load
-    for (const e of equipment) if (e.lumps && e.beltAxis) placeLumps(e, 0);
+    for (const e of equipment) if (e.lumps && e.beltAxis) placeLumps(e);
     applyXray();
     applyVisibility();
   };
 
-  const placeLumps = (e: PartRefs, ph: number) => {
+  const placeLumps = (e: PartRefs) => {
     const ax = e.beltAxis!;
-    const lo = e.bb.min[ax] + 0.3, len = Math.max(e.bb.max[ax] - e.bb.min[ax] - 0.6, 0.1);
-    const mid = ax === 'x' ? (e.bb.min.z + e.bb.max.z) / 2 : (e.bb.min.x + e.bb.max.x) / 2;
+    const span = Math.max(e.bb.max[ax] - e.bb.min[ax], 0.05);
+    const pad = Math.min(0.3, span * 0.12);
+    const lo = e.bb.min[ax] + pad;
+    const len = Math.max(span - 2 * pad, 0.05);
+    const crossAxis = ax === 'x' ? 'z' : 'x';
+    const crossSpan = Math.max(e.bb.max[crossAxis] - e.bb.min[crossAxis], 0.05);
+    const mid = (e.bb.min[crossAxis] + e.bb.max[crossAxis]) / 2;
+    const latOff = Math.min(0.08, crossSpan * 0.18);
+    const surf = e.beltSurface ?? { y0: e.bb.max.y, y1: e.bb.max.y, angle: 0 };
+    const n = e.lumps!.length;
     e.lumps!.forEach((l, i) => {
-      const p = lo + ((ph * 0.9 * e.speed + (i * len) / e.lumps!.length) % len);
-      const off = i % 2 ? 0.08 : -0.08;
-      if (ax === 'x') l.position.set(p, e.bb.max.y + 0.08, mid + off);
-      else l.position.set(mid + off, e.bb.max.y + 0.08, p);
+      const frac = (((e.beltDist / len + i / n) % 1) + 1) % 1;
+      const p = lo + frac * len;
+      const tSpan = (p - e.bb.min[ax]) / span;
+      const y = surf.y0 + (surf.y1 - surf.y0) * tSpan + 0.08;
+      const off = i % 2 ? latOff : -latOff;
+      if (ax === 'x') {
+        l.position.set(p, y, mid + off);
+        l.rotation.z = surf.angle;
+      } else {
+        l.position.set(mid + off, y, p);
+        l.rotation.x = -surf.angle;
+      }
     });
   };
 
@@ -866,7 +929,11 @@ export async function buildScene(canvas: HTMLCanvasElement, input: SceneInput): 
               e.pivots.forEach((p) => { p.rotation.set(0, 0, 0); p.rotation[ax] = ang; });
             }
             if (e.mix) e.mix.spin.rotation.y = ang * 0.6;
-            if (e.lumps && e.beltAxis) placeLumps(e, ph);
+            if (e.lumps && e.beltAxis) {
+              const dir = e.part.params?.reverse === true ? -1 : 1;
+              e.beltDist += dt * 0.9 * e.speed * dir;
+              placeLumps(e);
+            }
           }
           if (e.flow) {
             e.flow.mesh.visible = e.active;
