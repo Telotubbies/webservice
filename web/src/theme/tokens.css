@@ -200,3 +200,40 @@
   --shadow-ply2:  0 4px 16px rgb(0 0 0 / .24);
   --shadow-ply3:  0 12px 40px rgb(0 0 0 / .44);
 }
+
+/* ---- browser-surface craft floor (light + dark) ---- */
+:root {
+  accent-color: var(--color-blue);
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-line-hard) transparent;
+}
+a {
+  text-underline-offset: 0.18em;
+  text-decoration-thickness: from-font;
+}
+[data-theme="dark"] ::selection {
+  background: color-mix(in srgb, var(--color-blue) 34%, transparent);
+  color: var(--color-ink);
+}
+.chrome ::selection {
+  background: color-mix(in srgb, var(--color-focus-dark) 35%, transparent);
+  color: var(--color-nav-hi);
+}
+/* WebKit/Chromium subtle scrollbars matching light, dark, and dark chrome */
+.app-shell ::-webkit-scrollbar,
+.chrome ::-webkit-scrollbar { width: 6px; height: 6px; }
+.app-shell ::-webkit-scrollbar-track,
+.chrome ::-webkit-scrollbar-track { background: transparent; }
+.app-shell ::-webkit-scrollbar-thumb {
+  background: var(--color-line-hard);
+  border-radius: 999px;
+}
+.app-shell ::-webkit-scrollbar-thumb:hover { background: var(--color-ink-46); }
+.chrome ::-webkit-scrollbar-thumb {
+  background: var(--color-rail-line);
+  border-radius: 999px;
+}
+/* Dark-mode segmented control hover (index.css light hover uses white/60%) */
+[data-theme="dark"] .seg button:hover:not([data-active='true']) {
+  background: rgb(255 255 255 / .08);
+}

@@ -51,15 +51,15 @@ export function Readout({
     >
       <header className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
         <h3 className="text-[14px] font-semibold text-[var(--color-readout-dim)]">{label}</h3>
-        <span className={`flex items-center gap-1 text-[14px] font-semibold ${tone}`}>
+        <span className={`flex items-center gap-1 text-[14px] font-semibold tabular-nums ${tone}`}>
           {state === 'stale' && <DdIcon name="clock" size={12} />}
           {stateLabel}
         </span>
       </header>
 
-      <p className="mt-1 font-mono text-[30px] leading-none tracking-tight">
+      <p className="mt-1 font-mono text-[30px] leading-none tracking-tight tabular-nums">
         {valueText ?? value.toLocaleString('en-US', { minimumFractionDigits: decimals, maximumFractionDigits: decimals })}
-        {unit && <span className="ml-1 text-[14px] font-normal text-[var(--color-readout-dim)]">{unit}</span>}
+        {unit && <span className="ml-1 text-[14px] font-normal tracking-normal text-[var(--color-readout-dim)]">{unit}</span>}
       </p>
 
       {dims.length > 0 && (
@@ -67,7 +67,7 @@ export function Readout({
           {dims.map((d) => (
             <div key={d.label} className="min-w-0">
               <dt className="text-[14px] text-[var(--color-readout-dim)]">{d.label}</dt>
-              <dd className="truncate text-[14px] font-semibold" title={d.value}>{d.value}</dd>
+              <dd className="truncate text-[14px] font-semibold tabular-nums" title={d.value}>{d.value}</dd>
             </div>
           ))}
         </dl>
@@ -80,7 +80,7 @@ export function Readout({
           {limits?.lo != null && <span className="absolute -inset-y-0.5 w-0.5 bg-[var(--color-crit-on-dark)]" style={{ left: `${pct(limits.lo, min, max)}%` }} />}
           {limits?.hi != null && <span className="absolute -inset-y-0.5 w-0.5 bg-[var(--color-crit-on-dark)]" style={{ left: `${pct(limits.hi, min, max)}%` }} />}
         </div>
-        <div className="mt-1 flex justify-between text-[14px] text-[var(--color-readout-dim)]">
+        <div className="mt-1 flex justify-between text-[14px] tabular-nums text-[var(--color-readout-dim)]">
           <span>{min}</span>
           {loText && <span>{loText}</span>}
           {hiText && <span>{hiText}</span>}

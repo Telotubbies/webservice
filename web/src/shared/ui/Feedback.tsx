@@ -38,8 +38,8 @@ export function ErrorState({ onRetry, detail, title, compact }: {
       <h3>{title ?? t('errors.load')}</h3>
       <p>{detail ?? t('errors.loadBody')}</p>
       {onRetry && (
-        <button type="button" className="btn btn-sm" onClick={onRetry}>
-          <Icon name="refresh" size={16} /> {t('common.retry')}
+        <button type="button" className="btn btn-sm mt-1.5" onClick={onRetry}>
+          <Icon name="refresh" size={14} /> {t('common.retry')}
         </button>
       )}
     </div>
@@ -64,7 +64,7 @@ export function Notice({ tone = 'info', children, icon, action }: {
     <div className={`notice${tone !== 'info' ? ` notice-${tone}` : ''}`} role={role}>
       <Icon name={icon ?? fallback} size={18} />
       <div>{children}</div>
-      {action && <div style={{ flex: 'none' }}>{action}</div>}
+      {action && <div className="shrink-0 self-center">{action}</div>}
     </div>
   );
 }

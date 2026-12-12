@@ -202,7 +202,7 @@ export function DataGrid<T extends { id: string }>({
                               endEdit(e.currentTarget);
                             }
                           }}
-                          className={`input h-6 w-full border-transparent bg-transparent hover:border-[var(--color-input-line)] focus:bg-paper ${c.numeric ? 'num text-right' : ''}`}
+                          className={`input h-6 w-full border-transparent bg-transparent hover:border-[var(--color-input-line)] focus:bg-paper ${c.numeric ? 'num text-right tabular-nums' : ''}`}
                         />
                       ) : c.render ? (
                         c.render(row)

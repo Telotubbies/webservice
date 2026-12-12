@@ -60,7 +60,7 @@ export function Confirm({ title, body, confirm, danger = true, onYes, onNo }: {
   }, []);
 
   return (
-    <div className="fixed inset-0 z-[90] grid place-items-center bg-ink/30" onClick={onNo}>
+    <div className="fixed inset-0 z-[90] grid place-items-center bg-[color-mix(in_srgb,var(--color-chrome)_55%,transparent)]" onClick={onNo}>
       <div
         ref={boxRef}
         className="w-[400px] max-w-[calc(100vw-24px)] rounded-md border border-line bg-paper shadow-flyout"

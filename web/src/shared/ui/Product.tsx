@@ -31,7 +31,7 @@ export function FacetGroup({ title, options, off, onToggle, emptyLabel }: {
           <label key={o.value} className="flex cursor-pointer items-center gap-2 py-0.5 text-[12px] text-ink-68 hover:text-ink">
             <input type="checkbox" checked={!off.has(o.value)} onChange={() => onToggle(o.value)} />
             <span className="min-w-0 flex-1 truncate">{o.label}</span>
-            <span className="font-mono text-[11px] text-ink-46">{o.count}</span>
+            <span className="font-mono text-[11px] tabular-nums text-ink-46">{o.count}</span>
           </label>
         ))}
       </div>

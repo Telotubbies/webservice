@@ -44,7 +44,7 @@ export function PriorityBadge({ priority, label }: { priority: Priority; label: 
   const { cls, d } = PRIORITY_SHAPE[priority];
   return (
     <span className={`sev ${cls}`} data-priority={priority}>
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" fillRule="evenodd" aria-hidden focusable={false}><path d={d} /></svg>
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" fillRule="evenodd" className="shrink-0" aria-hidden focusable={false}><path d={d} /></svg>
       <span className="tabular-nums">P{priority}</span> {label}
     </span>
   );
@@ -76,7 +76,7 @@ export function AlarmStateBadge({ state, ackedBy }: { state: string; ackedBy?: s
   const s = normAlarmState(state);
   return (
     <span
-      className={`alarm-state is-${s}${s === 'rtn_unack' ? ' border border-dashed border-[var(--color-caution)] bg-[var(--color-caution-soft)]' : ''}`}
+      className={`alarm-state is-${s}${s === 'rtn_unack' ? ' border border-dashed border-[var(--color-caution)] bg-[var(--color-caution-soft)] text-[var(--color-caution-ink)]' : ''}`}
       data-state={s}
       title={s === 'acked' && ackedBy ? t('alarms.ackedBy', { who: ackedBy }) : undefined}
     >
@@ -126,14 +126,14 @@ export function Freshness({ ts, staleAfterMs = 30_000, now: nowProp }: {
   const age = now - Date.parse(ts);
   if (age > staleAfterMs) {
     return (
-      <span className="qmark" data-q="stale" data-fresh="stale" title={new Date(ts).toLocaleString()}>
+      <span className="qmark tabular-nums" data-q="stale" data-fresh="stale" title={new Date(ts).toLocaleString()}>
         <span className="text-[9px] leading-none" aria-hidden>{Q_GLYPH.stale}</span>
         {t('ui.staleFor', { age: fmtAge(ts, now) })}
       </span>
     );
   }
   return (
-    <span className="freshness" data-fresh="live" title={new Date(ts).toLocaleString()}>
+    <span className="freshness tabular-nums" data-fresh="live" title={new Date(ts).toLocaleString()}>
       {t('state.updated', { age: fmtAge(ts, now) })}
     </span>
   );
