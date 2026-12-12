@@ -18,7 +18,7 @@ import { Confirm } from '../../shared/ui/Confirm';
 import { DdIcon } from '../../shared/ui/DdIcon';
 import { Icon } from '../../shared/ui/Icon';
 import { PACKS, expandPack, packItemBody, packItemCond, type PackItem, type RulePack } from './packs';
-import { useMonitoringTabs } from './MonitorsPage';
+import { useMonitoringTabs } from './monitors';
 import './i18n';
 
 const CHIP: Record<PackItem['status'], { cls: string; key: string }> = {

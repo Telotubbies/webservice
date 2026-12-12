@@ -17,7 +17,7 @@ import { useAlarms } from '../features/alarms/alarms';
 import { ackMany } from '../features/alarms/ackAlarm';
 import { useEquipment } from '../lib/equipment';
 import { applyTheme, writeThemePref } from '../theme/theme';
-import { toast } from '../ui/Toaster';
+import { toast } from '../ui/toast';
 import { paletteCommands } from './paletteCommands';
 
 interface Entry { key: string; label: string; item: string; icon: DdIconName | ProcessName; group: string; hint?: string; run: () => void; enabled: boolean }

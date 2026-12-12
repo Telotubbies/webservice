@@ -14,7 +14,8 @@ import { Link, useParams } from 'react-router';
 import { getToken, onUnauthorized } from '../../lib/api';
 import { Card } from '../../shared/ui/Page';
 import { PageSkeleton } from '../../shared/ui/Feedback';
-import { AckPreview, useAckPreview } from '../alarms/AckPreview';
+import { AckPreview } from '../alarms/AckPreview';
+import { useAckPreview } from '../alarms/ackAlarm';
 import './i18n';
 
 type Phase = 'ready' | 'working' | 'acked' | 'auth' | 'gone' | 'used' | 'error';

@@ -26,9 +26,9 @@ export function WallPage() {
 
   const word = blind ? t('linestatus.stale') : run.v ? t('linestatus.running') : t('linestatus.stopped');
   const field = blind
-    ? 'bg-[#e0a100] text-black'
-    : critical.length > 0 && unacked.length > 0 ? 'bg-[#c62828] text-white'
-    : 'bg-[#14171a] text-white';
+    ? 'bg-[var(--color-warn)] text-black'
+    : critical.length > 0 && unacked.length > 0 ? 'bg-[var(--color-danger-bright)] text-white'
+    : 'bg-[var(--color-readout)] text-[var(--color-readout-ink)]';
 
   return (
     <div className={`fixed inset-0 z-[100] flex flex-col gap-6 overflow-auto p-6 md:p-10 ${field}`} role="main">

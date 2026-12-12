@@ -11,7 +11,7 @@ import './i18n';
 /** Chip colours: only the single worst level stays solid (it must win the
  *  scan); the rest use the same soft tints as the priority badges, and the
  *  low/info end is neutral — a row of five solid blocks read as decoration. */
-export const SEV_CHIP: Record<RuleSeverity, string> = {
+const SEV_CHIP: Record<RuleSeverity, string> = {
   critical: 'bg-[var(--color-danger-bright)] text-white', high: 'bg-danger-soft text-[var(--color-danger)]',
   medium: 'bg-caution-soft text-[var(--color-caution-ink)]', low: 'bg-neutral-soft text-ink', info: 'bg-neutral-soft text-ink-muted',
 };
@@ -45,7 +45,7 @@ export function RiskTag({ control }: { control: SecRule['control'] }) {
   const { t } = useTranslation();
   const r = RISK_OF[control];
   return (
-    <span className="inline-flex h-5 items-center gap-1 rounded-[3px] bg-[#fdeaec] px-1.5 text-[11px] font-bold uppercase tracking-wide text-[#c6283c]">
+    <span className="inline-flex h-5 items-center gap-1 rounded-[3px] bg-[var(--color-danger-soft)] px-1.5 text-[11px] font-bold uppercase tracking-wide text-[var(--color-danger)]">
       <DdIcon name={RISK_ICON[r]} size={11} />{t(`sec.risk.${r}`)}
     </span>
   );
@@ -55,7 +55,7 @@ export function ResourceChip({ r }: { r: Resource }) {
   const { t } = useTranslation();
   return (
     <span className="inline-flex max-w-full items-center gap-1.5 rounded border border-line bg-paper px-1.5 py-0.5 text-[12px]">
-      <DdIcon name={KIND_ICON[r.kind]} size={12} className="shrink-0 text-[#e08a00]" />
+      <DdIcon name={KIND_ICON[r.kind]} size={12} className="shrink-0 text-[var(--color-caution-ink)]" />
       <span className="shrink-0 text-ink-46">{t(`sec.kind.${r.kind}`)}</span>
       <span className="truncate font-mono">{r.name}</span>
     </span>
@@ -122,13 +122,13 @@ export function FindingPanel({ finding, siblings, others, onClose }: {
           <span className="inline-flex h-7 items-center rounded border border-blue px-2 text-[12px] font-bold uppercase text-blue">{t('sec.open')}</span>
           <NavLink to={resource.to} className="btn btn-ghost btn-sm ml-auto"><DdIcon name="external-link" size={12} /> {t('sec.remediate')}</NavLink>
         </div>
-        <div className="grid flex-1 content-start gap-3 bg-[#f6f7fb] p-4 md:grid-cols-2">
+        <div className="grid flex-1 content-start gap-3 bg-subtle p-4 md:grid-cols-2">
           <Panel title={t('sec.accessPath')} sub={t('sec.accessPathBody', { kind: t(`sec.kind.${resource.kind}`) })}>
             <ol>
               {path.map((label, i) => (
                 <li key={i}>
                   <div className="flex items-center gap-2 rounded-lg border border-line bg-paper px-3 py-2 text-[13px] shadow-card">
-                    <DdIcon name={i === 0 ? 'organization' : KIND_ICON[resource.kind]} size={16} className="text-[#e08a00]" />
+                    <DdIcon name={i === 0 ? 'organization' : KIND_ICON[resource.kind]} size={16} className="text-[var(--color-caution-ink)]" />
                     <span className="truncate font-semibold">{label}</span>
                   </div>
                   {i < path.length - 1 && <div aria-hidden className="mx-auto h-3 w-px bg-ink-35" />}
@@ -137,8 +137,8 @@ export function FindingPanel({ finding, siblings, others, onClose }: {
             </ol>
           </Panel>
           <Panel title={t('sec.selectedRule')} sub={t(`sec.rules.${rule.title}`)}>
-            <div className="rounded-lg border-2 border-[#f4a62a] bg-paper p-3">
-              <p className="mb-2 flex items-center gap-1.5 text-[13px] font-semibold text-[#b86e00]"><DdIcon name="attention-circled" size={13} />{t(`sec.sev.${rule.severity}`)} · {t('sec.failed')}</p>
+            <div className="rounded-lg border-2 border-[var(--color-warn)] bg-paper p-3">
+              <p className="mb-2 flex items-center gap-1.5 text-[13px] font-semibold text-[var(--color-caution-ink)]"><DdIcon name="attention-circled" size={13} />{t(`sec.sev.${rule.severity}`)} · {t('sec.failed')}</p>
               <p className="text-[13px]">{t(`sec.fix.${rule.title}`)}</p>
               <NavLink to={resource.to} className="btn btn-sm mt-3">{t('sec.remediate')}</NavLink>
             </div>

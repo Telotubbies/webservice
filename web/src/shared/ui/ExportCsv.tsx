@@ -10,7 +10,7 @@ import './explorerI18n';
 const pad = (n: number) => String(n).padStart(2, '0');
 
 /** `alarms-20261015-1402` — local time, sortable, no colons (Windows-safe). */
-export function csvName(base: string, at = new Date()): string {
+function csvName(base: string, at = new Date()): string {
   return `${base}-${at.getFullYear()}${pad(at.getMonth() + 1)}${pad(at.getDate())}-${pad(at.getHours())}${pad(at.getMinutes())}`;
 }
 

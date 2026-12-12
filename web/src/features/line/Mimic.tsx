@@ -7,18 +7,17 @@
 // in the faceplate beside it.
 
 import type { KeyboardEvent, ReactNode } from 'react';
-import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { api } from '../../lib/api';
 import { live } from '../../lib/live';
 import { useNow, useStore } from '../../lib/hooks';
 import { LINE_EQUIPMENT as EQUIPMENT, T, formatSignal, unitOf, type LineEquipmentId as EquipmentId } from '../../lib/plant';
 import type { AlarmRule } from '../../types';
 import { Icon, type ProcessName } from '../../shared/ui/Icon';
 import { staleOf } from './lineModel';
+import { useLimits } from './useCommand';
 
 /** ISA-5.1 equipment numbers and value-box letters for this line. */
-export const ISA_TAG: Record<EquipmentId, string> = { motor: 'M-101', conveyor: 'CV-101', camera: 'AT-101', bin: 'B-101' };
+const ISA_TAG: Record<EquipmentId, string> = { motor: 'M-101', conveyor: 'CV-101', camera: 'AT-101', bin: 'B-101' };
 const LETTERS: Record<string, string> = { [T.speedSp]: 'SC', [T.beltSpeed]: 'SI', [T.beltTemp]: 'TI', [T.binLevel]: 'LI', [T.gravel]: 'AI' };
 const ABBR: Record<string, string> = { hihi: 'HH', hi: 'H', lo: 'L', lolo: 'LL' };
 
@@ -48,17 +47,6 @@ function useAlarmMarks(): Map<string, AlarmMark> {
       prio: cur?.prio === 'critical' ? 'critical' : prio,
       unacked: (cur?.unacked ?? false) || a.state === 'active',
     });
-  }
-  return m;
-}
-
-/** Enabled limit rules per tag, for the analog indicators. */
-export function useLimits(): Map<string, AlarmRule[]> {
-  const q = useQuery({ queryKey: ['alarm-rules'], queryFn: api.alarmRules, staleTime: 60_000 });
-  const m = new Map<string, AlarmRule[]>();
-  for (const r of q.data ?? []) {
-    if (!r.enabled || r.tag == null || r.threshold == null || !(r.kind in ABBR)) continue;
-    m.set(r.tag, [...(m.get(r.tag) ?? []), r]);
   }
   return m;
 }

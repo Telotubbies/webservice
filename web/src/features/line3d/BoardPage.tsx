@@ -68,8 +68,10 @@ export function BoardPage({ src }: { src: SceneSource }) {
   useEffect(() => {
     if (src.status !== 'ready') return;
     let dead = false;
-    setPhase('loading'); setMsg('');
     void (async () => {
+      await Promise.resolve();
+      if (dead) return;
+      setPhase('loading'); setMsg('');
       try {
         const [st, stored] = await Promise.all([boardApi.get(sha).catch(() => null), boardApi.captures(sha).catch(() => [])]);
         let list = stored.length ? stored : capCache.get(capKey(sha)) ?? [];

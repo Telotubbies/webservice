@@ -42,14 +42,14 @@ export function QueryPage() {
   const [range, setRange] = useState<Range>('1h');
   const [agg, setAgg] = useState<Agg>('raw');
   const [csvErr, setCsvErr] = useState(false);
-  const from = useMemo(() => new Date(Date.now() - RANGES[range] * 60e3).toISOString(), [range]);
+  const fromIso = () => new Date(Date.now() - RANGES[range] * 60e3).toISOString();
   const hist = useQuery({
     queryKey: ['query-history', orgId, siteId, tag, range, agg],
-    queryFn: () => tagQueryApi.history(orgId!, siteId!, { tag, from, agg }),
+    queryFn: () => tagQueryApi.history(orgId!, siteId!, { tag, from: fromIso(), agg }),
     enabled: !!orgId && !!siteId && !!tag,
   });
 
-  const rows = hist.data?.rows ?? [];
+  const rows = useMemo(() => hist.data?.rows ?? [], [hist.data?.rows]);
   const pts = useMemo(() => rows.map((r) => {
     if (isBucket(r)) return { t: Date.parse(r.ts), v: r.avg ?? r.min ?? r.max };
     return { t: Date.parse(r.ts), v: r.q === 'good' ? Number(r.v) : NaN };
@@ -85,7 +85,7 @@ export function QueryPage() {
     setCsvErr(false);
     try {
       await downloadServerCsv(
-        tagQueryApi.csvUrl(orgId, siteId, { tag, from, agg }), `query-${tag.replace(/\//g, '_')}`);
+        tagQueryApi.csvUrl(orgId, siteId, { tag, from: fromIso(), agg }), `query-${tag.replace(/\//g, '_')}`);
     } catch { setCsvErr(true); }
   };
 

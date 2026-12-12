@@ -13,7 +13,7 @@ export const HIST_BUCKETS = 60;
 
 /** Splits [from, to) into HIST_BUCKETS bins and counts events per severity.
  *  Events outside the window are dropped. */
-export function bucketEvents(events: PlantEvent[], from: number, to: number): HistBucket[] {
+function bucketEvents(events: PlantEvent[], from: number, to: number): HistBucket[] {
   const step = (to - from) / HIST_BUCKETS;
   const out: HistBucket[] = Array.from({ length: HIST_BUCKETS }, (_, i) => ({
     from: from + i * step, to: from + (i + 1) * step, critical: 0, warning: 0, other: 0,
@@ -47,7 +47,7 @@ export const EventHistogram = memo(function EventHistogram({ events, from, to, p
         <span className="flex items-center gap-2 text-[11px] text-ink-68">
           <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-[1px] bg-[var(--color-danger-bright)]" aria-hidden />{t('alarms.critical')}</span>
           <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-[1px] bg-[var(--color-warn)]" aria-hidden />{t('alarms.warning')}</span>
-          <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-[1px] bg-[#b9c0cc]" aria-hidden />{t('evx.sevNone')}</span>
+          <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-[1px] bg-line-hard" aria-hidden />{t('evx.sevNone')}</span>
         </span>
         <span className="flex-1" />
         {picked && (
@@ -81,7 +81,7 @@ export const EventHistogram = memo(function EventHistogram({ events, from, to, p
                   <>
                     {b.critical > 0 && <span className="block w-full bg-[var(--color-danger-bright)]" style={{ height: `${(b.critical / max) * 100}%` }} />}
                     {b.warning > 0 && <span className="block w-full bg-[var(--color-warn)]" style={{ height: `${(b.warning / max) * 100}%` }} />}
-                    {b.other > 0 && <span className="block w-full bg-[#b9c0cc]" style={{ height: `${(b.other / max) * 100}%` }} />}
+                    {b.other > 0 && <span className="block w-full bg-line-hard" style={{ height: `${(b.other / max) * 100}%` }} />}
                   </>
                 )}
               </button>

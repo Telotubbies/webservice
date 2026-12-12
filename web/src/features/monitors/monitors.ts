@@ -3,6 +3,8 @@
 import { live, STALE_MS } from '../../lib/live';
 import { equipmentOf } from '../../lib/plant';
 import { normSeverity } from '../../shared/ui/Status';
+import { useTranslation } from 'react-i18next';
+import type { PageTab } from '../../shared/ui/Page';
 import type { Alarm, AlarmRule } from '../../types';
 
 export type MonStatus = 'alert' | 'warn' | 'nodata' | 'ok' | 'disabled';
@@ -43,4 +45,17 @@ export function matchMonitor(r: MonitorRow, q: string, label: (tag: string) => s
   if (!tokens.length) return true;
   const hay = `${r.rule.name} ${r.rule.tag ?? ''} ${r.rule.tag ? label(r.rule.tag) : ''} ${r.area} ${r.rule.kind}`.toLowerCase();
   return tokens.every((t) => hay.includes(t));
+}
+
+/** Tab strip shared by every Monitoring page (list, templates, triggered,
+ *  downtimes, quality) — one definition so they never drift apart. */
+export function useMonitoringTabs(): PageTab[] {
+  const { t } = useTranslation();
+  return [
+    { to: '/monitors', label: t('mon.list'), end: true },
+    { to: '/monitors/templates', label: t('mon.templates'), end: true },
+    { to: '/alarms', label: t('mon.triggered'), end: true },
+    { to: '/downtimes', label: t('mon.downtimes') },
+    { to: '/alarms/quality', label: t('mon.quality') },
+  ];
 }

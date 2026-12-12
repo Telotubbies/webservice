@@ -3,43 +3,15 @@
 // a phone acknowledges blind. The preview is a plain GET; it never consumes
 // the single-use token.
 
-import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { getToken } from '../../lib/api';
 import { live } from '../../lib/live';
 import { SIGNALS } from '../../lib/plant';
 import { fmtAge } from '../../lib/format';
 import { useNow, useStore } from '../../lib/hooks';
 import { SeverityBadge } from '../../shared/ui/Status';
 import { AlarmStateChip } from './AlarmStateChip';
+import type { AckPreviewAlarm } from './ackAlarm';
 import './i18n';
-
-export interface AckPreviewAlarm { id: string; rule: string; severity: string; state: string; tag: string; raised_at: string }
-export type PreviewState = { kind: 'loading' } | { kind: 'ok'; alarm: AckPreviewAlarm } | { kind: 'used' } | { kind: 'gone' } | { kind: 'none' };
-
-/** 'none' = could not preview (signed out, offline): the page falls back to the plain confirm. */
-export function useAckPreview(token: string | undefined): PreviewState {
-  const [s, setS] = useState<PreviewState>({ kind: 'loading' });
-  useEffect(() => {
-    if (!token) { setS({ kind: 'none' }); return; }
-    const ctl = new AbortController();
-    const headers: Record<string, string> = {};
-    const tk = getToken();
-    if (tk) headers.Authorization = `Bearer ${tk}`;
-    fetch(`/api/v1/ack/${encodeURIComponent(token)}`, { headers, signal: ctl.signal })
-      .then(async (res) => {
-        if (res.ok) {
-          const b = await res.json() as { alarm?: AckPreviewAlarm };
-          setS(b.alarm ? { kind: 'ok', alarm: b.alarm } : { kind: 'none' });
-        } else if (res.status === 410) setS({ kind: 'used' });
-        else if (res.status === 404) setS({ kind: 'gone' });
-        else setS({ kind: 'none' });
-      })
-      .catch(() => { if (!ctl.signal.aborted) setS({ kind: 'none' }); });
-    return () => ctl.abort();
-  }, [token]);
-  return s;
-}
 
 export function AckPreview({ alarm }: { alarm: AckPreviewAlarm }) {
   const { t } = useTranslation();

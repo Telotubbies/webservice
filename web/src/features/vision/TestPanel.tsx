@@ -3,7 +3,7 @@
 // canvas. Nothing runs without the admin pressing Run test; a stale response,
 // snapshot or image decode can never attach to a newer image/gateway.
 
-import { useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
 import { ApiError, adminApi, type Device } from '../../lib/api';
@@ -48,8 +48,10 @@ export function TestPanel({ orgId, model, version, admin, onClose }: {
     ? camPick : cams.data?.items[0]?.id ?? '';
 
   const [blob, setBlob] = useState<Blob | null>(null);
-  const [preview, setPreview] = useState<string | null>(null);
-  const [ready, setReady] = useState(false);                // current blob decoded OK — gates Run
+  const [previewState, setPreviewState] = useState<{ blob: Blob; url: string } | null>(null);
+  const preview = blob && previewState?.blob === blob ? previewState.url : null;
+  const [readyUrl, setReadyUrl] = useState<string | null>(null);
+  const ready = !!preview && readyUrl === preview;        // current blob decoded OK — gates Run
   const [result, setResult] = useState<ModelTestResult | null>(null);
   const [ran, setRan] = useState(false);                  // distinguishes "not run" from "0 detections"
   const [conf, setConf] = useState(0.25);
@@ -65,7 +67,7 @@ export function TestPanel({ orgId, model, version, admin, onClose }: {
   const drawRef = useRef<() => void>(() => {});
 
   // repaint the cached image + the filtered overlay — synchronous, no re-decode
-  drawRef.current = () => {
+  const draw = useCallback(() => {
     const canvas = canvasRef.current, img = imgRef.current;
     if (!canvas || !img) return;
     canvas.width = img.naturalWidth;
@@ -73,7 +75,7 @@ export function TestPanel({ orgId, model, version, admin, onClose }: {
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
     const cs = getComputedStyle(canvas);
-    const accent = cs.getPropertyValue('--color-blue').trim() || '#006bc2';
+    const accent = cs.getPropertyValue('--color-blue').trim() || cs.color || 'CanvasText';
     ctx.drawImage(img, 0, 0);
     if (!result) return;
     const w = img.naturalWidth, h = img.naturalHeight;
@@ -95,14 +97,17 @@ export function TestPanel({ orgId, model, version, admin, onClose }: {
       const ty = r.y > 18 ? r.y - 6 : r.y + r.height + 16;
       ctx.fillText(`${d.class} ${(d.score * 100).toFixed(0)}%`, r.x + 2, ty);
     }
-  };
+  }, [conf, result]);
+
+  useEffect(() => { drawRef.current = draw; }, [draw]);
 
   // object URL lifecycle: created per blob, revoked on replace/unmount
   useEffect(() => {
-    if (!blob) { setPreview(null); return; }
+    if (!blob) return;
+    let disposed = false;
     const url = URL.createObjectURL(blob);
-    setPreview(url);
-    return () => URL.revokeObjectURL(url);
+    queueMicrotask(() => { if (!disposed) setPreviewState({ blob, url }); });
+    return () => { disposed = true; URL.revokeObjectURL(url); };
   }, [blob]);
 
   // decode exactly the submitted bytes; a stale onload can never overwrite a
@@ -110,7 +115,6 @@ export function TestPanel({ orgId, model, version, admin, onClose }: {
   useEffect(() => {
     const canvas = canvasRef.current;
     imgRef.current = null;                     // old decode must never repaint the new image
-    setReady(false);
     if (!preview) {
       if (canvas) { canvas.width = 0; canvas.height = 0; }
       return;
@@ -120,14 +124,14 @@ export function TestPanel({ orgId, model, version, admin, onClose }: {
     img.onload = () => {
       if (disposed || img.src !== preview) return;
       imgRef.current = img;
-      setReady(true);
+      setReadyUrl(preview);
       drawRef.current();
     };
     img.onerror = () => {
       if (disposed) return;
       imgRef.current = null;
       if (canvas) { canvas.width = 0; canvas.height = 0; }
-      setReady(false);
+      setReadyUrl(null);
       setErr(t('vis.testInvalidImage'));
     };
     img.src = preview;
@@ -135,7 +139,7 @@ export function TestPanel({ orgId, model, version, admin, onClose }: {
   }, [preview, t]);
 
   // slider/result/preview change -> repaint only (the image is already decoded)
-  useEffect(() => { drawRef.current(); }, [conf, result, preview]);
+  useEffect(() => { draw(); }, [draw, preview]);
 
   const cancelWork = () => {
     seq.current += 1;
@@ -153,23 +157,32 @@ export function TestPanel({ orgId, model, version, admin, onClose }: {
   };
 
   // identity change (gateway/version) cancels everything in flight
+  const idKey = `${edgeId}:${version.id}`;
+  const [prevIdKey, setPrevIdKey] = useState(idKey);
+  if (prevIdKey !== idKey) {
+    setPrevIdKey(idKey);
+    setPending(false); setSnapBusy(false);
+    setResult(null); setRan(false); setErr('');
+  }
   useEffect(() => {
     seq.current += 1;
     abort.current?.abort();
     snapSeq.current += 1;
     snapAbort.current?.abort();
-    setPending(false); setSnapBusy(false);
-    setResult(null); setRan(false); setErr('');
   }, [edgeId, version.id]);
   useEffect(() => () => { abort.current?.abort(); snapAbort.current?.abort(); }, []);
 
   // camera change (pick or derived fallback) cancels an in-flight snapshot so a
   // frame from the previous camera can never overwrite the new choice
+  const [prevCam, setPrevCam] = useState(camSel);
+  if (prevCam !== camSel) {
+    setPrevCam(camSel);
+    setSnapBusy(false);
+    setResult(null); setRan(false); setErr('');
+  }
   useEffect(() => {
     snapSeq.current += 1;
     snapAbort.current?.abort();
-    setSnapBusy(false);
-    setResult(null); setRan(false); setErr('');
   }, [camSel]);
   const pickCam = (id: string) => {
     snapSeq.current += 1;
@@ -231,7 +244,7 @@ export function TestPanel({ orgId, model, version, admin, onClose }: {
       if (snapSeq.current !== my || ac.signal.aborted) return;   // superseded
       if (b.size > 0 && b.size <= MAX_IMAGE_BYTES) setBlob(b);
       else setErr(t('vis.testNoSnapshot'));
-    } catch (e) {
+    } catch {
       if (snapSeq.current === my && !ac.signal.aborted) setErr(t('vis.testNoSnapshot'));
     } finally {
       if (snapSeq.current === my) setSnapBusy(false);

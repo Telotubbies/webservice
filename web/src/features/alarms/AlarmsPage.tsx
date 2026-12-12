@@ -13,7 +13,7 @@ import { SIGNALS } from '../../lib/plant';
 import { fmtAge, fmtDuration } from '../../lib/format';
 import { canAdmin, canOperate, useRole } from '../../app/session';
 import { useAdminOrg } from '../admin/admin';
-import { matchAlarmQuery, useAlarms, needsAck, alarmStateKey, bucketAlarms, GROUP_BY, type GroupBy } from './alarms';
+import { matchAlarmQuery, useAlarms, needsAck, bucketAlarms, GROUP_BY, type GroupBy } from './alarms';
 import { AlarmDensity, type Bucket } from './AlarmDensity';
 import { ackMany, errText } from './ackAlarm';
 import './i18n';
@@ -500,5 +500,3 @@ export function AlarmsPage() {
     </>
   );
 }
-
-export { alarmStateKey };

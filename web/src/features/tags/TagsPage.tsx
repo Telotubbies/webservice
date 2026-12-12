@@ -128,15 +128,15 @@ export function TagsPage() {
     return () => window.removeEventListener('keydown', h);
   }, []);
 
-  const tagRev = useStore(() => live.tagRev);
+  const allTags = useStore(() => live.tags);
   const groups = useMemo(() => {
     const m = new Map<string, number>();
-    for (const ti of live.tags) {
+    for (const ti of allTags) {
       const g = ti.name.split('.').slice(-2, -1)[0] ?? ti.name.split('.')[0];
       m.set(g, (m.get(g) ?? 0) + 1);
     }
     return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0]));
-  }, [tagRev]);
+  }, [allTags]);
 
   const tags = live.tags
     .filter((ti) => {

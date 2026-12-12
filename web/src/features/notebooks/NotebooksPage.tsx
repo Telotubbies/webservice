@@ -81,9 +81,9 @@ export function NotebookViewPage() {
   const { orgId, canWrite, list, refresh } = useNotebooks();
   const nb = list.data?.notebooks.find((n) => n.id === id);
   const [edit, setEdit] = useState(params.get('edit') === '1');
-  const [draft, setDraft] = useState<NotebookRow | null>(null);
+  const [draftState, setDraft] = useState<NotebookRow | null>(null);
   const [confirmDel, setConfirmDel] = useState(false);
-  useEffect(() => { if (nb && !draft) setDraft(nb); }, [nb, draft]);
+  const draft = draftState ?? nb ?? null;
 
   const save = useMutation({
     mutationFn: (d: NotebookRow) => notebookApi.update(orgId!, d.id, { title: d.title.trim() || t('notebook.untitled'), body: d.body, shared: d.shared, base_updated_at: d.updated_at }),

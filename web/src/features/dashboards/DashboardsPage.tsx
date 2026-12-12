@@ -18,11 +18,11 @@ import { dashboardApi } from '../../lib/api';
 import { useAdminOrg } from '../admin/admin';
 import { useNow } from '../../lib/hooks';
 import { fmtClock } from '../../lib/format';
-import { BoardCtx, WidgetBody } from './widgets';
+import { WidgetBody } from './widgets';
 import { DASH_TEMPLATES } from './templates';
-import { WidgetEditor, autoTitle } from './WidgetEditor';
+import { WidgetEditor } from './WidgetEditor';
 import {
-  GROUP_TONE_STYLE, RANGE_MIN, loadDashboards, makeWidget, newId, resetDashboard, saveDashboards, varValues,
+  BoardCtx, GROUP_TONE_STYLE, RANGE_MIN, autoTitle, loadDashboards, makeWidget, newId, resetDashboard, saveDashboards, varValues,
   type Dashboard, type DashVar, type RangeKey, type Widget,
 } from './model';
 
@@ -307,8 +307,9 @@ export function DashboardViewPage() {
   const now = useNow();
   const [endMs, setEndMs] = useState<number | null>(null);
   const [overlays, setOverlays] = useState(false);
-  const [viewRange, setViewRange] = useState<RangeKey | null>(null);
-  useEffect(() => { setViewRange(null); }, [id]);
+  const [rangeOverride, setRangeOverride] = useState<{ id: string | undefined; range: RangeKey | null }>({ id, range: null });
+  const viewRange = rangeOverride.id === id ? rangeOverride.range : null;
+  const setViewRange = (range: RangeKey | null) => setRangeOverride({ id, range });
   // Template-var selections live in the URL as ?var_<name>=<value> so Share /
   // reload / saved views round-trip them. Only names the board declares apply;
   // '*'/unknown/invalid values are ignored and never written.

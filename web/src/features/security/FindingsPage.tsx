@@ -144,7 +144,7 @@ export function FindingsPage() {
                           </td>
                         </tr>
                         {isOpen && g.items.map((f) => (
-                          <tr key={f.id} tabIndex={0} className="cursor-pointer border-b border-line bg-[#f9fafc] hover:bg-info-soft focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue" onClick={() => setPicked(f)} onKeyDown={(e) => { if (e.key === 'Enter') setPicked(f); }}>
+                          <tr key={f.id} tabIndex={0} className="cursor-pointer border-b border-line bg-subtle hover:bg-info-soft focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue" onClick={() => setPicked(f)} onKeyDown={(e) => { if (e.key === 'Enter') setPicked(f); }}>
                             <td />
                             <td className="px-2 py-2"><SevChip severity={f.rule.severity} /></td>
                             <td className="px-2 py-2">{group === 'resource' ? t(`sec.rules.${f.rule.title}`) : <ResourceChip r={f.resource} />}</td>

@@ -2,6 +2,7 @@
 // localStorage is the offline cache; custom boards sync to the org's backend
 // store (see useDashboards) so they are shared across machines.
 
+import { createContext } from 'react';
 import { SERIES } from '../../viz/palette';
 import { EQUIPMENT, SIGNALS, equipmentOf } from '../../lib/plant';
 
@@ -307,3 +308,37 @@ export function resetDashboard(id: string): Dashboard | undefined {
   const seed = SEEDS.find((s) => s.id === id);
   return seed && structuredClone(seed);
 }
+
+/** Widget kinds rendered by aiWidgets; the editor hides their data-config step since the material API feeds them. */
+export const AI_KINDS = ['matlive', 'matdecision', 'matkpi', 'matmix', 'matmargin', 'matlog', 'ailatency', 'aithroughput'] as const;
+
+/** Render-time palette migration: a series still on a pre-ISA-101 default
+ *  colour draws with the new default; colours the author picked stay. */
+export function seriesColor(w: Widget, i: number): string {
+  const c = (w.colors[i] ?? '').toLowerCase();
+  if (!c || LEGACY_SERIES_COLORS.includes(c)) return SERIES_COLORS[i] ?? SERIES_COLORS[0];
+  return w.colors[i];
+}
+
+/** Fallback title derived from the widget kind and tags when the author leaves it blank. */
+export function autoTitle(w: Widget): string {
+  if (w.kind === 'note') return 'Note';
+  if (w.kind === 'alarms') return 'Active alarms';
+  if (w.kind === 'slo') return 'SLO summary';
+  if (w.kind === 'monitors') return 'Monitor summary';
+  if (w.kind === 'incidents') return 'Incidents';
+  if (w.kind === 'alarmkpi') return 'Alarm KPIs';
+  if ((AI_KINDS as readonly string[]).includes(w.kind)) return w.kind;
+  if (w.kind === 'table') return 'Latest values';
+  if (w.kind === 'toplist' || w.kind === 'pie' || w.kind === 'treemap') return `Alarms by ${w.groupBy}`;
+  if (w.kind === 'group') return 'Group';
+  return w.tags.map((x) => x.split('.').slice(-2).join('.')).join(', ') || 'New widget';
+}
+
+export interface BoardView {
+  endMs: number | null;
+  overlays: boolean;
+  vars: Record<string, string>;
+  varDefs: DashVar[];
+}
+export const BoardCtx = createContext<BoardView>({ endMs: null, overlays: false, vars: {}, varDefs: [] });

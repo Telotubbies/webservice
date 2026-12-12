@@ -11,35 +11,28 @@ export interface CameraChoice { camera: Camera; edge_id: string; site_id: string
 
 export function useCameraPick(orgId: string | null, selected: string | null,
                               onPick: (c: CameraChoice | null) => void) {
-  const [site, setSite] = useState<string | null>(null);
-  const [edge, setEdge] = useState<string | null>(null);
-  // org switch: site/edge/camera ids are org-scoped — drop the whole cascade
-  // (and the caller's camera pick) so auto-advance re-picks inside the new org
+  const [sitePick, setSitePick] = useState<{ org: string | null; id: string | null }>({ org: orgId, id: null });
+  const [edgePick, setEdgePick] = useState<{ org: string | null; site: string | null; id: string | null }>({ org: orgId, site: null, id: null });
+  // org switch: site/edge/camera ids are org-scoped — drop the caller's camera
+  // pick so auto-advance re-picks inside the new org
   useEffect(() => {
-    setSite(null);
-    setEdge(null);
     onPick(null);
   }, [orgId]); // eslint-disable-line react-hooks/exhaustive-deps
   const sites = useQuery({
     queryKey: ['vis-sites', orgId], queryFn: () => adminApi.sites(orgId!), enabled: !!orgId,
   });
+  const site = (sitePick.org === orgId ? sitePick.id : null) ?? sites.data?.items[0]?.id ?? null;
+  const setSite = (id: string | null) => setSitePick({ org: orgId, id });
   const edges = useQuery({
     queryKey: ['vis-edges', orgId, site], queryFn: () => adminApi.edges(orgId!, site!),
     enabled: !!orgId && !!site,
   });
+  const edge = (edgePick.org === orgId && edgePick.site === site ? edgePick.id : null) ?? edges.data?.items[0]?.id ?? null;
+  const setEdge = (id: string | null) => setEdgePick({ org: orgId, site, id });
   const cams = useQuery({
     queryKey: ['vis-cams', orgId, edge], queryFn: () => camApi.cameras(orgId!, edge!),
     enabled: !!orgId && !!edge,
   });
-  // auto-advance: first site -> first edge -> first camera (unless the caller picked)
-  useEffect(() => {
-    const s = sites.data?.items;
-    if (!site && s?.length) setSite(s[0].id);
-  }, [sites.data, site]);
-  useEffect(() => {
-    const e = edges.data?.items;
-    if (!edge && e?.length) setEdge(e[0].id);
-  }, [edges.data, edge]);
   useEffect(() => {
     if (selected || !cams.data || !site || !edge) return;
     const c = cams.data.items[0];

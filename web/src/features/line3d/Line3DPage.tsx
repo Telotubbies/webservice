@@ -43,11 +43,12 @@ export function Line3DPage() {
   // ?part=<label> (the board's control link) selects that part so its panel and control sheet open
   const [params] = useSearchParams();
   const wanted = params.get('part');
-  useEffect(() => {
-    if (!ready || !wanted) return;
+  const [appliedWanted, setAppliedWanted] = useState<string | null>(null);
+  if (ready && wanted && appliedWanted !== wanted) {
+    setAppliedWanted(wanted);
     const i = src.parts.findIndex((p) => p.label === wanted);
     if (i >= 0) { setMode('3d'); setSel(String(i)); }
-  }, [ready, wanted, src.parts]);
+  }
   const reduced = useMemo(() => matchMedia('(prefers-reduced-motion: reduce)').matches, []);
 
   useEffect(() => {
@@ -56,9 +57,9 @@ export function Line3DPage() {
     let view: LineSceneView | null = null;
     let raf = 0;
     let ro: ResizeObserver | null = null;
-    setReady(false); setFail(false); setPlans({}); setSel(null);
     void import('./scene').then(({ buildScene, applyState }) => {
       if (dead || !canvasRef.current) return;
+      setReady(false); setFail(false); setPlans({}); setSel(null);
       return buildScene(canvasRef.current, { url: src.url, parts: src.parts }).then((v) => {
         if (dead) { v.dispose(); return; }
         view = v;

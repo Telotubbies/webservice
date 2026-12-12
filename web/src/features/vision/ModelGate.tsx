@@ -1,7 +1,7 @@
 // Model gate (min accuracy and samples) and rollback, F12.
 // Backend: backend/app/vision/quality.py (PUT .../gate, POST .../rollback).
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { request } from '../../lib/api';
@@ -16,25 +16,28 @@ const json = (method: string, body: unknown): RequestInit => ({ method, body: JS
 export function ModelGate({ orgId, admin }: { orgId: string; admin: boolean }) {
   const { t } = useTranslation();
   const qc = useQueryClient();
-  const [model, setModel] = useState('');
-  const [version, setVersion] = useState('');
-  const [acc, setAcc] = useState('');
-  const [ns, setNs] = useState('');
-  const [to, setTo] = useState('');
+  const [modelPick, setModel] = useState('');
+  const [versionPick, setVersionPick] = useState<{ model: string; id: string }>({ model: '', id: '' });
+  const [gateDraft, setGateDraft] = useState<{ src: Quality | undefined; acc?: string; ns?: string }>({ src: undefined });
+  const [toPick, setToPick] = useState<{ model: string; id: string }>({ model: '', id: '' });
   const [ask, setAsk] = useState(false);
   const [msg, setMsg] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
   const models = useQuery({ queryKey: ['vis-models', orgId], queryFn: () => visionApi.models(orgId) });
+  const model = modelPick || models.data?.items[0]?.id || '';
   const versions = useQuery({ queryKey: ['vis-versions', orgId, model], enabled: !!model, queryFn: () => visionApi.versions(orgId, model) });
   const active = (versions.data?.items ?? []).filter((v) => v.status === 'active');
+  const version = (versionPick.model === model && active.some((v) => v.id === versionPick.id) ? versionPick.id : '') || active[0]?.id || '';
+  const setVersion = (id: string) => setVersionPick({ model, id });
+  const to = toPick.model === model ? toPick.id : '';
+  const setTo = (id: string) => setToPick({ model, id });
   const base = `/api/v1/orgs/${encodeURIComponent(orgId)}/vision/models/${model}`;
   const q = useQuery({ queryKey: ['vis-gate', orgId, model, version], enabled: !!model && !!version, queryFn: () => request<Quality>(`${base}/versions/${version}/quality`) });
-  useEffect(() => { if (!model && models.data?.items[0]) setModel(models.data.items[0].id); }, [model, models.data]);
-  useEffect(() => { setVersion(active[0]?.id ?? ''); setTo(''); }, [model, versions.data]);  // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => {
-    const g = q.data?.gate;
-    setAcc(g?.min_accuracy != null ? String(Math.round(g.min_accuracy * 100)) : '');
-    setNs(g?.min_samples != null ? String(g.min_samples) : '');
-  }, [q.data]);
+  const g = q.data?.gate;
+  const curGate = gateDraft.src === q.data ? gateDraft : { src: q.data };
+  const acc = curGate.acc ?? (g?.min_accuracy != null ? String(Math.round(g.min_accuracy * 100)) : '');
+  const ns = curGate.ns ?? (g?.min_samples != null ? String(g.min_samples) : '');
+  const setAcc = (v: string) => setGateDraft((d) => ({ ...(d.src === q.data ? d : { src: q.data }), acc: v }));
+  const setNs = (v: string) => setGateDraft((d) => ({ ...(d.src === q.data ? d : { src: q.data }), ns: v }));
 
   const accN = Number(acc), nsN = Number(ns);
   const bad = acc !== '' && !(accN >= 0 && accN <= 100) ? 'acc' : ns !== '' && !(Number.isInteger(nsN) && nsN >= 1 && nsN <= 100000) ? 'ns' : '';

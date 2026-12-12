@@ -1,6 +1,6 @@
 // Per-camera model pin and class settings (roadmap 9.3, 9.4).
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiError } from '../../lib/api';
@@ -32,18 +32,23 @@ export function ModelPanel({ orgId, cam, admin, onClose }: { orgId: string; cam:
     queryKey: ['vis-presets', orgId, pin.data?.model_id], enabled: !!pin.data?.model_id,
     queryFn: () => visionApi.presets(orgId, pin.data!.model_id!),
   });
-  const [versionId, setVersionId] = useState('');
-  const [placement, setPlacement] = useState<'auto' | 'edge' | 'cloud'>('auto');
-  const [cfg, setCfg] = useState<ClassConfig>({});
+  const [pinDraft, setPinDraft] = useState<{ src: typeof pin.data; versionId?: string; placement?: 'auto' | 'edge' | 'cloud'; cfg?: ClassConfig }>({ src: undefined });
+  const curPin = pinDraft.src === pin.data ? pinDraft : { src: pin.data };
+  const versionId = curPin.versionId ?? pin.data?.model_version_id ?? '';
+  const placement = curPin.placement ?? pin.data?.placement ?? 'auto';
+  const cfg = curPin.cfg ?? pin.data?.class_config ?? {};
+  const setVersionId = (v: string) => setPinDraft((d) => ({ ...(d.src === pin.data ? d : { src: pin.data }), versionId: v }));
+  const setPlacement = (v: 'auto' | 'edge' | 'cloud') => setPinDraft((d) => ({ ...(d.src === pin.data ? d : { src: pin.data }), placement: v }));
+  const setCfg = (v: ClassConfig | ((prev: ClassConfig) => ClassConfig)) => setPinDraft((d) => {
+    const base = d.src === pin.data ? d : { src: pin.data };
+    const prev = base.cfg ?? pin.data?.class_config ?? {};
+    return { ...base, cfg: typeof v === 'function' ? v(prev) : v };
+  });
   const [diff, setDiff] = useState<ClassDiff | null>(null);
   const [msg, setMsg] = useState('');
   const [saved, setSaved] = useState(false);
   const [presetName, setPresetName] = useState('');
   const [presetId, setPresetId] = useState('');
-
-  useEffect(() => {
-    if (pin.data) { setVersionId(pin.data.model_version_id ?? ''); setPlacement(pin.data.placement ?? 'auto'); setCfg(pin.data.class_config ?? {}); }
-  }, [pin.data]);
 
   const fail = (e: unknown) => setMsg(e instanceof ApiError ? t('vis.errGeneric', { reason: e.message }) : t('dev.errNetwork'));
   const reload = () => void qc.invalidateQueries({ queryKey: pinKey });

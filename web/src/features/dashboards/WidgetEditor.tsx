@@ -9,9 +9,8 @@ import { useQuery } from '@tanstack/react-query';
 import { Bell, BellRing, Camera, ChartNoAxesColumn, ClipboardList, Cpu, Timer, Truck, PanelTop, Layers, ChartBar, LayoutGrid, Heading, ChartColumn, ChartLine, CircleGauge, Activity, Gauge, GitCompareArrows, Hash, ListOrdered, PieChart, Search, Siren, SquareActivity, StickyNote, Table2, TrendingUp, X, type LucideIcon } from 'lucide-react';
 import { api } from '../../lib/api';
 import { SIGNALS } from '../../lib/plant';
-import { WidgetBody, seriesColor } from './widgets';
-import { AI_KINDS } from './aiWidgets';
-import { GROUP_TONES, GROUP_TONE_STYLE, SERIES_COLORS, type Agg, type RangeKey, type VizKind, type Widget } from './model';
+import { WidgetBody } from './widgets';
+import { AI_KINDS, GROUP_TONES, GROUP_TONE_STYLE, SERIES_COLORS, autoTitle, seriesColor, type Agg, type RangeKey, type VizKind, type Widget } from './model';
 
 const KINDS: { kind: VizKind; icon: LucideIcon }[] = [
   { kind: 'timeseries', icon: ChartLine },
@@ -55,7 +54,7 @@ const HAS_RANGE: VizKind[] = ['gauge', 'bargauge', 'timeseries'];
 const numOrNull = (s: string) => (s.trim() === '' || Number.isNaN(Number(s)) ? null : Number(s));
 
 /** Inline field errors as i18n keys; an empty record means the widget can save. */
-export function validate(w: Widget): Partial<Record<'tags' | 'thresholds' | 'yaxis' | 'note', string>> {
+function validate(w: Widget): Partial<Record<'tags' | 'thresholds' | 'yaxis' | 'note', string>> {
   const e: Partial<Record<'tags' | 'thresholds' | 'yaxis' | 'note', string>> = {};
   if (!w.varTag && MULTI.includes(w.kind) && (w.tags.length < 1 || w.tags.length > MAX_SERIES)) e.tags = 'dash.errSeries';
   if (!w.varTag && SINGLE.includes(w.kind) && w.tags.length !== 1) e.tags = 'dash.errOneMetric';
@@ -349,19 +348,4 @@ export function WidgetEditor({ initial, range, onSave, onClose }: {
 
 function Step({ n }: { n: number }) {
   return <span className="mr-2 inline-grid h-5 w-5 place-items-center rounded-full bg-blue text-[11px] text-white" aria-hidden>{n}</span>;
-}
-
-/** Fallback title derived from the widget kind and tags when the author leaves it blank. */
-export function autoTitle(w: Widget): string {
-  if (w.kind === 'note') return 'Note';
-  if (w.kind === 'alarms') return 'Active alarms';
-  if (w.kind === 'slo') return 'SLO summary';
-  if (w.kind === 'monitors') return 'Monitor summary';
-  if (w.kind === 'incidents') return 'Incidents';
-  if (w.kind === 'alarmkpi') return 'Alarm KPIs';
-  if ((AI_KINDS as readonly string[]).includes(w.kind)) return w.kind;
-  if (w.kind === 'table') return 'Latest values';
-  if (w.kind === 'toplist' || w.kind === 'pie' || w.kind === 'treemap') return `Alarms by ${w.groupBy}`;
-  if (w.kind === 'group') return 'Group';
-  return w.tags.map((x) => x.split('.').slice(-2).join('.')).join(', ') || 'New widget';
 }

@@ -16,7 +16,7 @@ import '../misc/i18n';
 import './i18n';
 
 export type Check = 'ok' | 'stale' | 'bad' | 'none';
-export const GLYPH: Record<Check, string> = { ok: '●', stale: '◆', bad: '▲', none: '○' };
+const GLYPH: Record<Check, string> = { ok: '●', stale: '◆', bad: '▲', none: '○' };
 
 export function useSyntheticsTabs() {
   const { t } = useTranslation();

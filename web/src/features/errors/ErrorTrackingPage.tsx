@@ -14,7 +14,7 @@ type FacetKey = 'service' | 'env' | 'type' | 'status';
 const FACETS: FacetKey[] = ['service', 'env', 'type', 'status'];
 
 const STATUS_STYLE: Record<IssueStatus, string> = {
-  review: 'bg-[#c8485f] text-white',
+  review: 'bg-[var(--color-danger-bright)] text-white',
   reviewed: 'bg-line text-ink-68',
   ignored: 'bg-subtle text-ink-46 border border-line',
 };
@@ -70,7 +70,7 @@ function IssueDetail({ issue }: { issue: Issue }) {
             <span
               key={h}
               title={t('errtrack.histTip', { hour: 23 - h, count: v })}
-              className="min-w-0 flex-1 rounded-t-[2px] bg-[#c8485f]"
+              className="min-w-0 flex-1 rounded-t-[2px] bg-[var(--color-danger-bright)]"
               style={{ height: `${Math.max(4, (v / max) * 100)}%` }}
             />
           ))}
@@ -80,7 +80,7 @@ function IssueDetail({ issue }: { issue: Issue }) {
 
       {/* stack trace */}
       <h3 className="mt-5 mb-2 text-[11px] font-semibold uppercase tracking-[1.8px] text-ink-68">{t('errtrack.stack')}</h3>
-      <div className="rounded border border-[#f3c7cf] bg-[#fdf2f4] px-3 py-2 font-mono text-[12px] text-[#a3263c]">
+      <div className="rounded border border-[var(--color-sev-critical-soft)] bg-[var(--color-danger-soft)] px-3 py-2 font-mono text-[12px] text-[var(--color-danger)]">
         {issue.type}: {issue.message}
       </div>
       <ol className="mt-2 space-y-0.5 font-mono text-[12px] text-ink-68">
@@ -88,7 +88,7 @@ function IssueDetail({ issue }: { issue: Issue }) {
       </ol>
       <pre className="mt-3 overflow-x-auto rounded bg-subtle py-2 font-mono text-[12px] leading-5" aria-label={`${issue.file}:${issue.line}`}>
         {issue.code.map((c) => (
-          <div key={c.n} className={`flex px-3 ${c.n === issue.line ? 'bg-[#fde5e9]' : ''}`}>
+          <div key={c.n} className={`flex px-3 ${c.n === issue.line ? 'bg-[var(--color-danger-soft)]' : ''}`}>
             <span className="w-10 shrink-0 select-none text-right text-ink-35">{c.n}</span>
             <span className="pl-3 whitespace-pre text-ink">{c.text}</span>
           </div>

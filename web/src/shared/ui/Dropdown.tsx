@@ -20,9 +20,14 @@ export function Dropdown({ label, title, children, align = 'right', className = 
   triggerClass?: string;
 }) {
   const [open, setOpen] = useState(false);
+  const [focusReturn, setFocusReturn] = useState(0);
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const panelId = useId();
+
+  useEffect(() => {
+    if (focusReturn > 0) trigger.current?.focus();
+  }, [focusReturn]);
 
   useEffect(() => {
     if (!open) return;
@@ -48,7 +53,7 @@ export function Dropdown({ label, title, children, align = 'right', className = 
 
   const close = () => {
     setOpen(false);
-    trigger.current?.focus();
+    setFocusReturn((n) => n + 1);
   };
 
   return (

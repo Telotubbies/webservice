@@ -23,7 +23,7 @@ const TEMPLATES: { key: string; expr: string; vars: number }[] = [
 interface Row { name: string; tagId: string | null }
 
 /** The server's error code + params -> translated sentence. */
-export function useFormulaMessage() {
+function useFormulaMessage() {
   const { t } = useTranslation();
   return (e: FormulaError | { code: string }) => {
     const { code, ...rest } = e as FormulaError;
@@ -105,11 +105,12 @@ export function FormulaDialog({ orgId, siteId, existing, onClose, onDone }: {
   }, [onClose]);
 
   // live validation, debounced
+  const hasExpr = expr.trim().length > 0;
   useEffect(() => {
-    if (!expr.trim()) { setPreview(null); setError(null); setChecking(false); return; }
+    if (!hasExpr) return;
     const mine = ++seq.current;
-    setChecking(true);
     const id = setTimeout(() => {
+      setChecking(true);
       derivedApi.validate(orgId, siteId, { expr, inputs: bound })
         .then((p) => {
           if (mine !== seq.current) return;
@@ -119,7 +120,7 @@ export function FormulaDialog({ orgId, siteId, existing, onClose, onDone }: {
         .finally(() => { if (mine === seq.current) setChecking(false); });
     }, 300);
     return () => clearTimeout(id);
-  }, [expr, bound, orgId, siteId]);
+  }, [expr, hasExpr, bound, orgId, siteId]);
 
   const save = useMutation({
     mutationFn: () => {
@@ -145,10 +146,12 @@ export function FormulaDialog({ orgId, siteId, existing, onClose, onDone }: {
       return out;
     });
   };
+  const activePreview = hasExpr ? preview : null;
+  const activeError = hasExpr ? error : null;
   const pathOk = existing || /^[a-z0-9_]+(\/[a-z0-9_]+){1,7}$/.test(path.trim());
-  const canSave = !!preview && pathOk && !save.isPending;
-  const errPos = error && 'pos' in error && typeof error.pos === 'number' && error.pos >= 0 ? Math.min(error.pos, expr.length) : null;
-  const staleVar = preview?.inputs.find((i) => i.q === 'stale' || i.q === 'bad' || i.q === 'uncertain');
+  const canSave = !!activePreview && pathOk && !save.isPending;
+  const errPos = activeError && 'pos' in activeError && typeof activeError.pos === 'number' && activeError.pos >= 0 ? Math.min(activeError.pos, expr.length) : null;
+  const staleVar = activePreview?.inputs.find((i) => i.q === 'stale' || i.q === 'bad' || i.q === 'uncertain');
 
   return (
     <div className="fixed inset-0 z-40 grid place-items-center bg-black/40 p-4" role="dialog" aria-modal="true" aria-labelledby={titleId}>
@@ -171,7 +174,7 @@ export function FormulaDialog({ orgId, siteId, existing, onClose, onDone }: {
         <fieldset className="space-y-2">
           <legend className="mb-1 text-ink-68">{t('calc.variables')}</legend>
           {rows.map((r) => {
-            const shown = preview?.inputs.find((i) => i.var === r.name);
+            const shown = activePreview?.inputs.find((i) => i.var === r.name);
             return (
               <div key={r.name} className="flex items-center gap-2">
                 <span className="grid h-8 w-8 shrink-0 place-items-center rounded border border-line font-mono font-semibold" aria-hidden>{r.name}</span>
@@ -193,8 +196,8 @@ export function FormulaDialog({ orgId, siteId, existing, onClose, onDone }: {
 
         <div>
           <label className="mb-1 block text-ink-68" htmlFor="calc-expr">{t('calc.formula')}</label>
-          <input id="calc-expr" className={`input h-9 w-full font-mono text-[13px] ${error ? 'border-danger' : ''}`} value={expr} spellCheck={false} autoComplete="off"
-            onChange={(e) => setExpr(e.target.value)} placeholder="avg(a - b, 5m)" aria-invalid={!!error} aria-describedby="calc-expr-msg" maxLength={500} />
+          <input id="calc-expr" className={`input h-9 w-full font-mono text-[13px] ${activeError ? 'border-danger' : ''}`} value={expr} spellCheck={false} autoComplete="off"
+            onChange={(e) => setExpr(e.target.value)} placeholder="avg(a - b, 5m)" aria-invalid={!!activeError} aria-describedby="calc-expr-msg" maxLength={500} />
           {errPos != null && (
             <div className="select-none px-[calc(0.5rem+1px)] font-mono text-[13px] leading-none text-danger" aria-hidden>
               <span className="whitespace-pre">{' '.repeat(errPos)}^</span>
@@ -210,13 +213,13 @@ export function FormulaDialog({ orgId, siteId, existing, onClose, onDone }: {
         </div>
 
         <div id="calc-expr-msg" className="min-h-[44px]" aria-live="polite">
-          {error ? <Notice tone="error">{message(error)}</Notice> : checking && !preview ? <p className="text-ink-46">{t('calc.checking')}</p> : preview ? (
+          {activeError ? <Notice tone="error">{message(activeError)}</Notice> : checking && !activePreview ? <p className="text-ink-46">{t('calc.checking')}</p> : activePreview ? (
             <div className="rounded-[5px] border border-line bg-subtle px-3 py-2">
               <span className="text-ink-46">{t('calc.preview')} </span>
-              <span className="font-mono text-[15px] font-semibold">= {preview.value == null ? '—' : preview.type === 'bool' ? t(preview.value ? 'state.on' : 'state.off') : String(Math.round((preview.value as number) * 1e6) / 1e6)}{unit && preview.type === 'number' ? ` ${unit}` : ''}</span>
+              <span className="font-mono text-[15px] font-semibold">= {activePreview.value == null ? '—' : activePreview.type === 'bool' ? t(activePreview.value ? 'state.on' : 'state.off') : String(Math.round((activePreview.value as number) * 1e6) / 1e6)}{unit && activePreview.type === 'number' ? ` ${unit}` : ''}</span>
               <span className="ml-2 text-success">✓ {t('calc.valid')}</span>
-              <span className="ml-2 text-ink-46">· {t(`calc.type.${preview.type}`)}</span>
-              {preview.quality && preview.quality !== 'good' && <span className="ml-2"><QualityMark q={preview.quality as 'bad' | 'stale' | 'uncertain'} /></span>}
+              <span className="ml-2 text-ink-46">· {t(`calc.type.${activePreview.type}`)}</span>
+              {activePreview.quality && activePreview.quality !== 'good' && <span className="ml-2"><QualityMark q={activePreview.quality as 'bad' | 'stale' | 'uncertain'} /></span>}
               {staleVar && <p className="mt-1 text-[12px] text-ink-68">{t('calc.qualityNote', { name: staleVar.var })}</p>}
             </div>
           ) : null}

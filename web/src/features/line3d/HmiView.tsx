@@ -14,6 +14,7 @@ import { formatSignal } from '../../lib/plant';
 import { liveName, liveValue, truthy, type Kinds, type PlantPart } from '../../lib/plantModel';
 import type { PartBox } from './scene';
 import { layoutHmi, type HmiNode } from './hmiLayout';
+import { numRoles, runFlag, useAlarmed } from './useSceneSource';
 
 // ISA-5.1 first letters for the numeric roles shown in value boxes
 const ISA: Record<string, string> = {
@@ -21,34 +22,16 @@ const ISA: Record<string, string> = {
   temperature: 'TI', temp: 'TI', position: 'ZI', value: 'XI', rpm: 'SI',
 };
 const FLUID: Record<string, string> = { water: '#2f7fc8', air: '#8d99ae', cement: '#7c7f86', admixture: '#9b5fc0' };
-export const C = {
+const C = {
   body: '#cdd2db', edge: '#4f5869', run: '#4a5563',   // running = dark neutral, never green (ISA-101)
   alarm: '#d6342c', warn: '#e0a100',
   sel: '#0e9bb5', fill: '#7d9cc9', text: '#1d2330', muted: '#5d6676',
 };
 
-export const runFlag = (p: PlantPart) => p.bindings.run ?? p.bindings.open ?? p.bindings.state;
-export const numRoles = (p: PlantPart) => Object.keys(p.bindings).filter((r) => !['run', 'open', 'state', 'door', 'high', 'low'].includes(r));
-
 /** Long names wrap at the last space so they fit over a narrow symbol. */
 function twoLines(label: string, w: number): string[] {
   const cut = label.lastIndexOf(' ');
   return label.length * 7.5 > w + 24 && cut > 0 ? [label.slice(0, cut), label.slice(cut + 1)] : [label];
-}
-
-export function useAlarmed(parts: PlantPart[]) {
-  useStore(() => live.version);
-  const map = new Map<string, 'critical' | 'warning'>();
-  const owner = new Map<string, string>();
-  parts.forEach((p, i) => Object.values(p.bindings).forEach((path) => owner.set(liveName(path), String(i))));
-  for (const a of live.alarms) {
-    if (a.state === 'cleared') continue;
-    const k = owner.get(a.tag);
-    if (k === undefined) continue;
-    const sev = a.severity === 'critical' ? 'critical' : 'warning';
-    if (map.get(k) !== 'critical') map.set(k, sev);
-  }
-  return map;
 }
 
 /** ISA value box: tag letters + live value + unit; dims when stale. */

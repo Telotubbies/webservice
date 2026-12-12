@@ -9,6 +9,7 @@ import { ApiError, downtimeApi, type DowntimeInput } from '../../lib/api';
 import { useAdminOrg } from '../admin/admin';
 import { canOperate, useRole } from '../../app/session';
 import { fmtDateTime } from '../../lib/format';
+import { useNow } from '../../lib/hooks';
 import { DdIcon } from '../../shared/ui/DdIcon';
 import { EmptyState, Notice } from '../../shared/ui/Feedback';
 import { FacetGroup, ProductHeader, facetOptions, toggleIn } from '../../shared/ui/Product';
@@ -22,7 +23,7 @@ const H = 3600e3;
 type State = 'active' | 'scheduled' | 'ended';
 const stateOf = (d: Downtime, now: number): State => (now < d.start ? 'scheduled' : now < d.end ? 'active' : 'ended');
 const STATE_STYLE: Record<State, string> = {
-  active: 'bg-[#e6f0fb] text-[#0b5cad]',
+  active: 'bg-[var(--color-blue-soft)] text-[var(--color-blue-hover)]',
   scheduled: 'bg-subtle text-ink-68',
   ended: 'bg-subtle text-ink-46',
 };
@@ -115,7 +116,7 @@ export function DowntimesPage() {
   const [offRec, setOffRec] = useState<Set<string>>(new Set());
   const [q, setQ] = useState('');
   const dlg = useRef<HTMLDialogElement>(null);
-  const now = Date.now();
+  const now = useNow(30_000);
 
   const withState = useMemo(() => rows.map((d) => ({ ...d, state: stateOf(d, now), rec: String(d.recurring) })), [rows, now]);
   const shown = withState

@@ -30,7 +30,7 @@ export function IssuesPage() {
       <div className="space-y-3 p-4">
         {!p.admin && <Notice>{t('sec.needAdmin')}</Notice>}
         <div className="flex items-center gap-3">
-          <span className="grid h-8 w-8 place-items-center rounded bg-[#ffe9cc] text-[#d26a00]"><DdIcon name="events" size={16} /></span>
+          <span className="grid h-8 w-8 place-items-center rounded bg-[var(--color-caution-soft)] text-[var(--color-caution-ink)]"><DdIcon name="events" size={16} /></span>
           <div>
             <h2 className="text-[15px] font-semibold uppercase tracking-wide">{t('sec.inboxTitle')}</h2>
             <p className="text-[13px] text-ink-68">{t('sec.inboxBody')}</p>

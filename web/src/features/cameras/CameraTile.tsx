@@ -22,7 +22,7 @@ export function CameraTile({ orgId, cam, admin, onToggle, onDelete, onModel, onM
   // Each signed URL is short-lived, so the tile re-opens the stream on a
   // timer instead of holding one URL; a failed open retries fast (5 s).
   useEffect(() => {
-    if (!cam.enabled) { setSrc(null); return; }
+    if (!cam.enabled) return;
     let alive = true;
     let timer: ReturnType<typeof setTimeout>;
     const open = async () => {
@@ -35,20 +35,22 @@ export function CameraTile({ orgId, cam, admin, onToggle, onDelete, onModel, onM
     return () => { alive = false; clearTimeout(timer); };
   }, [orgId, cam.id, cam.enabled]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const activeSrc = cam.enabled ? src : null;
+
   // a decoded frame is the best proof of life; the gateway's own status follows within ~20 s
   const label = !cam.enabled ? t('cam.disabled') : cam.status === 'ok' || (loaded && cam.status !== 'error') ? t('cam.statusOk')
     : cam.status === 'error' ? t('cam.statusError') : t('cam.statusUnknown');
   const tone = !cam.enabled ? 'text-ink-46'
     : cam.status === 'error' ? 'text-[var(--color-danger)]'
-    : cam.status === 'ok' || loaded ? 'text-[var(--color-success,#1a7f37)]' : 'text-ink-46';
+    : cam.status === 'ok' || loaded ? 'text-[var(--color-ok)]' : 'text-ink-46';
 
   return (
     <figure className="overflow-hidden rounded-[5px] border border-line bg-paper">
       <div className="relative aspect-video bg-ink/90">
-        {src ? (
-          <img src={src} alt={cam.name} className="h-full w-full object-contain" onError={() => { setBroken(true); setLoaded(false); }} onLoad={() => { setBroken(false); setLoaded(true); }} />
+        {activeSrc ? (
+          <img src={activeSrc} alt={cam.name} className="h-full w-full object-contain" onError={() => { setBroken(true); setLoaded(false); }} onLoad={() => { setBroken(false); setLoaded(true); }} />
         ) : null}
-        {(!src || broken) && (
+        {(!activeSrc || broken) && (
           <p className="absolute inset-0 flex items-center justify-center px-3 text-center text-[12px] text-white/80" role="status">
             {!cam.enabled ? t('cam.disabled') : broken ? t('cam.streamLost') : t('cam.waiting')}
           </p>

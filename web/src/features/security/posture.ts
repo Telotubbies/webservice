@@ -7,6 +7,7 @@
 import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { adminApi, type ApiKey, type AuditRow, type Member } from '../../lib/api';
+import { useNow } from '../../lib/hooks';
 import { canAdmin, useRole } from '../../app/session';
 import { useAdminOrg } from '../admin/admin';
 import { edgeState, useEdgeFleet, type FleetEdge } from '../health/fleet';
@@ -104,9 +105,9 @@ export function usePosture(): Posture {
   const keys = useQuery({ queryKey: ['security-keys', orgId], queryFn: () => adminApi.apiKeys(orgId!), enabled: on });
   const members = useQuery({ queryKey: ['security-members', orgId], queryFn: () => adminApi.members(orgId!), enabled: on });
   const loading = fleet.loading || (on && (audit.isLoading || keys.isLoading || members.isLoading));
+  const now = useNow(60_000);
 
   return useMemo(() => {
-    const now = Date.now();
     const rules = buildRules({
       keys: on ? keys.data?.items ?? null : null, members: on ? members.data?.items ?? null : null,
       audit: on ? audit.data?.items ?? null : null, edges: fleet.edges, now,
@@ -125,7 +126,7 @@ export function usePosture(): Posture {
       score: rules.length ? Math.round((passedRules / rules.length) * 100) : null,
       audit: audit.data?.items ?? [], keys: keys.data?.items ?? [], members: members.data?.items ?? [],
     };
-  }, [on, keys.data, members.data, audit.data, fleet.edges, loading, admin]);
+  }, [on, keys.data, members.data, audit.data, fleet.edges, loading, admin, now]);
 }
 
 /** One row per failed (rule, resource) pair — the unit the issue inbox and

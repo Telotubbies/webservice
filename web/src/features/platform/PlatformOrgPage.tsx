@@ -1,7 +1,7 @@
 // Tenant detail — plan/limits/trial patching, suspend/restore, feature
 // flags, support-session issue (roadmap §11 7.1–7.3). /platform/orgs/:id
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useParams } from 'react-router';
@@ -27,23 +27,20 @@ export function PlatformOrgPage() {
     queryKey: ['platform-flags', id], queryFn: () => platformApi.flags(id),
     enabled: !!id,
   });
-  const [plan, setPlan] = useState<string>('trial');
-  const [limits, setLimits] = useState('{}');
-  const [trial, setTrial] = useState('');
-  const [flagsText, setFlagsText] = useState('{}');
+  const [drafts, setDrafts] = useState<{ id: string; plan?: string; limits?: string; trial?: string; flagsText?: string }>({ id });
+  const cur = drafts.id === id ? drafts : { id };
+  const plan = cur.plan ?? q.data?.org.plan ?? 'trial';
+  const limits = cur.limits ?? (q.data?.org ? JSON.stringify(q.data.org.plan_limits ?? {}, null, 2) : '{}');
+  const trial = cur.trial ?? q.data?.org.trial_ends_at ?? '';
+  const flagsText = cur.flagsText ?? (flags.data ? JSON.stringify(flags.data.flags, null, 2) : '{}');
+  const setPlan = (v: string) => setDrafts((d) => ({ ...(d.id === id ? d : { id }), plan: v }));
+  const setLimits = (v: string) => setDrafts((d) => ({ ...(d.id === id ? d : { id }), limits: v }));
+  const setTrial = (v: string) => setDrafts((d) => ({ ...(d.id === id ? d : { id }), trial: v }));
+  const setFlagsText = (v: string) => setDrafts((d) => ({ ...(d.id === id ? d : { id }), flagsText: v }));
   const [reason, setReason] = useState('');
   const [sessionReason, setSessionReason] = useState('');
   const [minutes, setMinutes] = useState(60);
   const [confirmSuspend, setConfirmSuspend] = useState(false);
-  // Seed the editable fields once the org (and its flags) arrive.
-  useEffect(() => {
-    if (q.data?.org) {
-      setPlan(q.data.org.plan);
-      setLimits(JSON.stringify(q.data.org.plan_limits ?? {}, null, 2));
-      setTrial(q.data.org.trial_ends_at ?? '');
-    }
-    if (flags.data) setFlagsText(JSON.stringify(flags.data.flags, null, 2));
-  }, [q.data, flags.data]);
 
   const inv = () => {
     void qc.invalidateQueries({ queryKey: ['platform-org', id] });

@@ -12,7 +12,8 @@ import { liveName, liveValue, truthy, type PlantPart } from '../../lib/plantMode
 import { routeBoard, partKey, partVisible, type BoardLayout, type BoardLink, type BoardPipe } from './boardLayout';
 import type { PartCapture } from './boardCapture';
 import { controlHref } from './boardApi';
-import { numRoles, runFlag, useAlarmed, ValueBox } from './HmiView';
+import { ValueBox } from './HmiView';
+import { numRoles, runFlag, useAlarmed } from './useSceneSource';
 
 
 const MEDIUM: Record<string, string> = {

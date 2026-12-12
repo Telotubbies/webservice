@@ -25,7 +25,10 @@ interface Inventory {
   items: Item[]; orphans: { key: string; size: number }[];
 }
 
-const FILL = ['#2a78d6', '#c0479d', '#6250d6', '#0b9a9a', '#1d5a9e', '#9b4fc4'];
+const FILL = [
+  'var(--color-series-1)', 'var(--color-series-2)', 'var(--color-series-3)',
+  'var(--color-series-4)', 'var(--color-blue-hover)', 'var(--color-series-5)',
+];
 const mb = (b: number) => (b >= 1 << 30 ? `${(b / (1 << 30)).toFixed(2)} GB` : b >= 1 << 20 ? `${(b / (1 << 20)).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`);
 
 function Kpi({ label, value, sub }: { label: string; value: string; sub?: string }) {
