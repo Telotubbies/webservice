@@ -88,5 +88,11 @@ jobs:
         run: node scripts/check-i18n.mjs
       - name: No new raw hex colours in TSX (tokens only)
         run: node scripts/check-hex.mjs
+      - name: Install dependencies
+        run: cd web && bun install --frozen-lockfile
+      - name: Lint
+        run: cd web && bun run lint
+      - name: Unit tests
+        run: cd web && bun test
       - name: Typecheck + build
-        run: cd web && bun install --frozen-lockfile && bun run build
+        run: cd web && bun run build

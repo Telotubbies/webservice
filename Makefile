@@ -21,13 +21,13 @@ secrets: ## generate identity secrets incl. pg/keycloak files and data_source_ke
 	./infra/gen-secrets.sh
 
 secrets-check: ## fail if any infra/secrets file still holds a documented dev default (required for APP_ENV=prod)
-	@bad=""; for pair in \
+	@dir="$${SECRETS_DIR:-infra/secrets}"; bad=""; for pair in \
 	  "pg_super_pw postgres-dev-pass" "wds_owner_pw owner-dev-pass" \
 	  "wds_app_pw app-dev-pass" "wds_system_pw system-dev-pass" \
 	  "kc_admin_pw admin-dev-pass" "kc_demo_pw kc-demo-pass" \
-	  "rabbitmq_pw wds-dev-pass"; do \
+	  "kc_db_pw kc-db-dev-pass" "rabbitmq_pw wds-dev-pass"; do \
 	  set -- $$pair; \
-	  if [ -f "infra/secrets/$$1" ] && [ "$$(cat "infra/secrets/$$1")" = "$$2" ]; then \
+	  if [ -f "$$dir/$$1" ] && [ "$$(cat "$$dir/$$1")" = "$$2" ]; then \
 	    bad="$$bad $$1"; fi; done; \
 	if [ -n "$$bad" ]; then \
 	  if [ "$${APP_ENV:-dev}" = "prod" ]; then \
@@ -116,8 +116,13 @@ restore: ## restore make backup output: `RESTORE_CONFIRM=1 make restore DUMP=bac
 	@# Validate the archive BEFORE dropping — a corrupt dump must not cost the DB.
 	cat "$(DUMP)" | $(COMPOSE) exec -T postgres pg_restore -l >/dev/null \
 	  || { echo "dump failed pg_restore -l (corrupt/not a -Fc archive)"; exit 1; }
-	@echo "== restoring $(DUMP) — stopping writers (backend, edge-bridge)"
+	@echo "== restoring $(DUMP) — stopping writers (backend, backend-worker, backend-scheduler, edge-bridge)"
 	$(COMPOSE) stop backend edge-bridge
+	@for svc in backend-worker backend-scheduler; do \
+	  if [ -n "$$($(COMPOSE) --profile split ps -q --status running $$svc 2>/dev/null)" ]; then \
+	    $(COMPOSE) --profile split stop $$svc; \
+	  fi; \
+	done
 	@# Fresh-DB restore (doc 18 §5): drop + recreate owned by wds_owner so
 	@# pg_restore re-asserts ownership/grants; database-level CONNECT is not
 	@# in the archive, so it is re-granted explicitly.
@@ -129,6 +134,11 @@ restore: ## restore make backup output: `RESTORE_CONFIRM=1 make restore DUMP=bac
 	  -c "REVOKE ALL ON DATABASE wds FROM PUBLIC; \
 	      GRANT CONNECT ON DATABASE wds TO wds_owner, wds_app, wds_system;"
 	$(COMPOSE) start backend edge-bridge
+	@for svc in backend-worker backend-scheduler; do \
+	  if [ -n "$$($(COMPOSE) --profile split ps -a -q $$svc 2>/dev/null)" ]; then \
+	    $(COMPOSE) --profile split start $$svc; \
+	  fi; \
+	done
 	@echo "== waiting for backend"; i=0; \
 	until $(COMPOSE) exec -T backend python -c \
 	  "import urllib.request;urllib.request.urlopen('http://localhost:8000/api/health',timeout=2)" \
