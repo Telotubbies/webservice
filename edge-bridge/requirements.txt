@@ -11,7 +11,9 @@ python-snap7==2.0.2
 asyncua==1.1.5
 
 # at-rest sealing of the cfg cache (enrollment state_key)
-cryptography==44.0.2
+cryptography==50.0.0
+# transitive via asyncua; pinned past PYSEC-2026-2268/2269
+pyopenssl==26.5.1
 
 # camera frame sampling (vision runner)
 opencv-python-headless==4.10.0.84

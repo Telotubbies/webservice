@@ -6,7 +6,7 @@ cd "$(dirname "$0")/../.."
 rc=0
 if command -v pip-audit >/dev/null; then
   for f in backend/requirements.txt model-converter/requirements.txt; do
-    echo "== pip-audit $f"; pip-audit -r "$f" --disable-pip || rc=1
+    echo "== pip-audit $f"; pip-audit -r "$f" || rc=1
   done
 else echo "pip-audit not installed: pip install pip-audit" >&2; rc=2; fi
 if command -v trivy >/dev/null; then
