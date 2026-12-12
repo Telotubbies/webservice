@@ -135,5 +135,5 @@ the next three months of partitions at start-up and daily.
 
 ## 7. Not covered here
 
-Billing and payment, legal pages, and per-tenant retention are tracked in
-`docs/saas-readiness.md`.
+Billing, legal pages, and remaining go-live milestones are tracked in
+`docs/PRE-DEPLOY-CHECKLIST.md` and `docs/MASTER-PLAN.md`.
