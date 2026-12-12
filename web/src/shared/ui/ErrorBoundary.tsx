@@ -26,19 +26,20 @@ export function CrashState({ onRetry }: { onRetry: () => void }) {
 }
 
 interface BoundaryProps { children: ReactNode; resetKey?: string }
-interface BoundaryState { err: Error | null }
+interface BoundaryState { err: Error | null; prevResetKey?: string }
 
 export class ErrorBoundary extends Component<BoundaryProps, BoundaryState> {
-  state: BoundaryState = { err: null };
+  state: BoundaryState = { err: null, prevResetKey: this.props.resetKey };
 
-  static getDerivedStateFromError(err: Error): BoundaryState {
+  static getDerivedStateFromError(err: Error): Partial<BoundaryState> {
     return { err };
   }
 
-  componentDidUpdate(prev: BoundaryProps) {
-    if (this.state.err && prev.resetKey !== this.props.resetKey) {
-      this.setState({ err: null });
+  static getDerivedStateFromProps(props: BoundaryProps, state: BoundaryState): Partial<BoundaryState> | null {
+    if (props.resetKey !== state.prevResetKey) {
+      return { err: null, prevResetKey: props.resetKey };
     }
+    return null;
   }
 
   render() {

@@ -93,32 +93,35 @@ function layout(k: number): Layout {
 type State = 'run' | 'stop' | 'alarm' | 'stale' | 'live' | 'none';
 interface PartState { state: State; sev: 'critical' | 'warning' | null; idx: number }
 
+function pickLayout(avail: number) {
+  for (let s = 26; s > 14; s--) { const lay = layout(s); if (lay.width <= avail) return { k: s, l: lay }; }
+  return { k: 14, l: layout(14) };
+}
+
 function useStates(parts: PlantPart[]): Map<string, PartState> {
   const now = useNow();
-  const ver = useStore(() => live.version);
+  useStore(() => live.version);
   const { open } = useAlarms();
-  return useMemo(() => {
-    const out = new Map<string, PartState>();
-    parts.forEach((p, idx) => {
-      const names = Object.values(p.bindings).map(liveName);
-      const fresh = (n: string) => { const tv = live.latest.get(n); return !!tv && now - Date.parse(tv.ts) <= STALE_MS; };
-      let sev: PartState['sev'] = null;
-      for (const a of open) {
-        if (!names.includes(a.tag)) continue;
-        const s = normSeverity(a.severity);
-        if (s === 'critical') sev = 'critical'; else if (s === 'warning' && !sev) sev = 'warning';
-      }
-      const flag = p.bindings.run ?? p.bindings.open ?? p.bindings.state;
-      let state: State;
-      if (sev) state = 'alarm';
-      else if (names.length === 0) state = 'none';
-      else if (!names.some(fresh)) state = 'stale';
-      else if (flag) state = fresh(liveName(flag)) && truthy(liveValue(flag)) ? 'run' : 'stop';
-      else state = 'live';
-      out.set(p.label, { state, sev, idx });
-    });
-    return out;
-  }, [parts, open, now, ver]);
+  const out = new Map<string, PartState>();
+  parts.forEach((p, idx) => {
+    const names = Object.values(p.bindings).map(liveName);
+    const fresh = (n: string) => { const tv = live.latest.get(n); return !!tv && now - Date.parse(tv.ts) <= STALE_MS; };
+    let sev: PartState['sev'] = null;
+    for (const a of open) {
+      if (!names.includes(a.tag)) continue;
+      const s = normSeverity(a.severity);
+      if (s === 'critical') sev = 'critical'; else if (s === 'warning' && !sev) sev = 'warning';
+    }
+    const flag = p.bindings.run ?? p.bindings.open ?? p.bindings.state;
+    let state: State;
+    if (sev) state = 'alarm';
+    else if (names.length === 0) state = 'none';
+    else if (!names.some(fresh)) state = 'stale';
+    else if (flag) state = fresh(liveName(flag)) && truthy(liveValue(flag)) ? 'run' : 'stop';
+    else state = 'live';
+    out.set(p.label, { state, sev, idx });
+  });
+  return out;
 }
 
 const STATE_KEY: Record<State, string> = { run: 'side.run', stop: 'side.stop', alarm: 'side.alarm', stale: 'side.stale', live: 'side.live', none: 'side.none' };
@@ -172,10 +175,7 @@ export function SideView({ parts, sel, onSelect }: { parts: PlantPart[]; sel: st
     return () => ro.disconnect();
   }, []);
   // largest scale (px per metre) that fits, 14..26; narrower screens scroll
-  const { k, l } = useMemo(() => {
-    for (let s = 26; s > 14; s--) { const lay = layout(s); if (lay.width <= avail) return { k: s, l: lay }; }
-    return { k: 14, l: layout(14) };
-  }, [avail]);
+  const { k, l } = useMemo(() => pickLayout(avail), [avail]);
   const states = useStates(parts);
   useStore(() => live.version);
 

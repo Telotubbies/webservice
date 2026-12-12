@@ -21,9 +21,6 @@ import { RANGE_MIN, type RangeKey, type Widget } from './model';
 import '../cameras/i18n';
 import '../material/i18n';
 
-/** Widget kinds rendered here; the editor hides their data-config step since the material API feeds them. */
-export const AI_KINDS = ['matlive', 'matdecision', 'matkpi', 'matmix', 'matmargin', 'matlog', 'ailatency', 'aithroughput'] as const;
-
 const minutesOf = (range: RangeKey) => RANGE_MIN[range];
 const pct = (x: number | null | undefined) => (x == null ? '—' : `${Math.round(x * 100)}%`);
 
@@ -269,7 +266,7 @@ export function MatLogBody() {
 function usePerf(range: RangeKey) {
   const min = minutesOf(range);
   const q = useMatMetrics(min);
-  const to = Date.now(), from = to - min * 60_000;
+  const to = useNow(30_000), from = to - min * 60_000;
   const pts = (key: 'lat_p50' | 'lat_p95' | 'infer_n' | 'det_n', scale = 1) =>
     (q.data?.items ?? []).filter((p) => p[key] != null).map((p) => ({ t: Date.parse(p.t), v: (p[key] as number) * scale }));
   return { q, from, to, pts, step: q.data?.step_s ?? 60 };

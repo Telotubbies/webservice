@@ -8,6 +8,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { TriangleAlert } from 'lucide-react';
 import { adminApi, type ApiKey } from '../../lib/api';
 import { fmtAge } from '../../lib/format';
+import { useNow } from '../../lib/hooks';
 import { useAdminOrg, canAdmin } from './admin';
 import { PageBar, Card, Table } from '../../shared/ui/Page';
 import { PageSkeleton, Notice, ErrorState, EmptyState } from '../../shared/ui/Feedback';
@@ -24,6 +25,7 @@ export function ApiKeysPage() {
   const { t, i18n } = useTranslation();
   const qc = useQueryClient();
   const { orgId, orgName, orgRole, loading } = useAdminOrg();
+  const now = useNow(30_000);
   const [name, setName] = useState('');
   const [role, setRole] = useState('viewer');
   const [days, setDays] = useState('90');
@@ -63,7 +65,6 @@ export function ApiKeysPage() {
   }
 
   const items = keys.data?.items ?? [];
-  const now = Date.now();
   const stateOf = (k: ApiKey) => (k.revoked_at ? 'revoked' : k.expires_at && Date.parse(k.expires_at) <= now ? 'expired' : 'active');
 
   return (

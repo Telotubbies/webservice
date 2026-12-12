@@ -14,3 +14,24 @@ export function pushToast(q: ToastItem[], t: ToastItem, max = 4): ToastItem[] {
 export function expire(q: ToastItem[], now: number, born: Map<string, number>): ToastItem[] {
   return q.filter((x) => x.tone === 'crit' || now - (born.get(x.id) ?? now) < x.ttlMs);
 }
+
+let queue: ToastItem[] = [];
+const born = new Map<string, number>();
+const subs = new Set<() => void>();
+const emit = () => subs.forEach((f) => f());
+const set = (q: ToastItem[]) => { queue = q; emit(); };
+
+let seq = 0;
+export function toast(t: Omit<ToastItem, 'id' | 'ttlMs'> & { id?: string; ttlMs?: number }): void {
+  const item: ToastItem = { id: t.id ?? `t${++seq}`, tone: t.tone, text: t.text, ttlMs: t.ttlMs ?? 5000 };
+  born.set(item.id, Date.now());
+  set(pushToast(queue, item));
+}
+
+export const dismissToast = (id: string) => { born.delete(id); set(queue.filter((x) => x.id !== id)); };
+export const subscribeToast = (fn: () => void) => { subs.add(fn); return () => subs.delete(fn); };
+export const getToasts = () => queue;
+export const expireToasts = () => {
+  const next = expire(queue, Date.now(), born);
+  if (next.length !== queue.length) set(next);
+};

@@ -11,10 +11,6 @@ import '../notify/i18n';
 
 const SEVS = ['info', 'warning', 'critical'] as const;
 
-export const EMPTY_NOTIFY: RuleNotify = {
-  channel_ids: [], team_ids: [], oncall_team: null, min_severity: 'info', on_clear: false,
-};
-
 export function RuleNotifyEditor({ orgId, value, onChange }: {
   orgId: string; value: RuleNotify; onChange: (v: RuleNotify) => void;
 }) {

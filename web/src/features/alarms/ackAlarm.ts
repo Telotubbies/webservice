@@ -4,7 +4,8 @@
 // When the response has no acked_at (v1 shape), we stamp the client time of
 // the successful response — it is the ack moment to within a round trip.
 
-import { api, ApiError } from '../../lib/api';
+import { useEffect, useState } from 'react';
+import { api, ApiError, getToken } from '../../lib/api';
 import { live } from '../../lib/live';
 import type { Alarm } from '../../types';
 
@@ -36,4 +37,32 @@ export function errText(e: unknown, t: (k: string) => string): string {
   }
   if (e instanceof TypeError) return t('alx.errNetwork'); // fetch network failure
   return e instanceof Error ? e.message : String(e);
+}
+
+export interface AckPreviewAlarm { id: string; rule: string; severity: string; state: string; tag: string; raised_at: string }
+export type PreviewState = { kind: 'loading' } | { kind: 'ok'; alarm: AckPreviewAlarm } | { kind: 'used' } | { kind: 'gone' } | { kind: 'none' };
+
+/** 'none' = could not preview (signed out, offline): the page falls back to the plain confirm. */
+export function useAckPreview(token: string | undefined): PreviewState {
+  const [res, setRes] = useState<{ token: string; state: PreviewState } | null>(null);
+  useEffect(() => {
+    if (!token) return;
+    const ctl = new AbortController();
+    const headers: Record<string, string> = {};
+    const tk = getToken();
+    if (tk) headers.Authorization = `Bearer ${tk}`;
+    fetch(`/api/v1/ack/${encodeURIComponent(token)}`, { headers, signal: ctl.signal })
+      .then(async (r) => {
+        if (r.ok) {
+          const b = await r.json() as { alarm?: AckPreviewAlarm };
+          setRes({ token, state: b.alarm ? { kind: 'ok', alarm: b.alarm } : { kind: 'none' } });
+        } else if (r.status === 410) setRes({ token, state: { kind: 'used' } });
+        else if (r.status === 404) setRes({ token, state: { kind: 'gone' } });
+        else setRes({ token, state: { kind: 'none' } });
+      })
+      .catch(() => { if (!ctl.signal.aborted) setRes({ token, state: { kind: 'none' } }); });
+    return () => ctl.abort();
+  }, [token]);
+  if (!token) return { kind: 'none' };
+  return res?.token === token ? res.state : { kind: 'loading' };
 }

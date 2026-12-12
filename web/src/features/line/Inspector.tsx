@@ -18,7 +18,7 @@ import { CommandChip } from '../../shared/ui/ConsoleKit';
 import { SeverityBadge, AlarmStateBadge } from '../../shared/ui/Status';
 import { DdIcon } from '../../shared/ui/DdIcon';
 import { useAlarms } from '../alarms/alarms';
-import { useLimits } from './Mimic';
+import { useLimits } from './useCommand';
 import { QualityState, RunMark } from './LineMarks';
 import type { EquipmentRow } from './lineModel';
 

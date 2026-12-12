@@ -42,7 +42,7 @@ function Section({ title, body, list, describe }: { title: string; body: string;
             {list.map((r) => (
               <tr key={r.action} className="h-10 border-b border-line last:border-0 hover:bg-info-soft">
                 <td className="px-3">
-                  <NavLink to={`/admin/audit?action=${encodeURIComponent(r.action)}`} className="inline-flex items-center gap-1.5 rounded bg-[#efe6fb] px-1.5 py-0.5 font-mono text-[13px] text-[#5b2f9e] hover:underline focus-visible:outline-2 focus-visible:outline-blue">
+                  <NavLink to={`/admin/audit?action=${encodeURIComponent(r.action)}`} className="inline-flex items-center gap-1.5 rounded bg-[var(--color-blue-soft)] px-1.5 py-0.5 font-mono text-[13px] text-[var(--color-blue-hover)] hover:underline focus-visible:outline-2 focus-visible:outline-blue">
                     <DdIcon name="signpost" size={12} />{r.action}
                   </NavLink>
                 </td>
@@ -107,7 +107,7 @@ export function ApiProtectionPage() {
         <p className="text-[13px] text-ink-68">{t('sec.apiLede')}</p>
         {!p.admin ? <Notice>{t('sec.needAdmin')}</Notice> : p.loading ? <SkeletonRows rows={6} h={40} /> : tab === 'events' ? (
           <>
-            <div className="rounded border border-[#b9d6ec] bg-[#eaf4fb] p-4">
+            <div className="rounded border border-line-hard bg-[var(--color-blue-soft)] p-4">
               <p className="text-[16px] font-semibold text-blue">{t('sec.apiBanner')}</p>
               <p className="mt-1 text-[13px]">{t('sec.apiBannerBody')}</p>
               <div className="mt-3 flex flex-wrap gap-2">

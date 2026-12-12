@@ -2,41 +2,12 @@
 // as a live hotspot. Shared by the twin page and the Line 2D page; the image
 // is rendered once per model from an off-screen scene and cached.
 
-import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { live } from '../../lib/live';
 import { useStore } from '../../lib/hooks';
 import { liveValue, truthy, type PlantPart } from '../../lib/plantModel';
 import type { LineSceneView, PlanImage, PlanKind } from './scene';
-import type { SceneSource } from './useSceneSource';
 import { pickLabels } from './planLabels';
-
-const cache = new Map<string, PlanImage>();
-
-/** Render `kind` of the source's model headlessly (cached per model + mapping). */
-export function usePlantPlan(src: SceneSource, kind: PlanKind) {
-  const key = `${src.model?.id ?? 'demo'}:${kind}`;
-  const [img, setImg] = useState<PlanImage | null>(() => cache.get(key) ?? null);
-  const [view, setView] = useState<LineSceneView | null>(null);
-  const [failed, setFailed] = useState(false);
-  useEffect(() => {
-    if (src.status !== 'ready') return;
-    let dead = false;
-    let v: LineSceneView | null = null;
-    const canvas = document.createElement('canvas');
-    void import('./scene').then(({ buildScene }) => buildScene(canvas, { url: src.url, parts: src.parts })).then((built) => {
-      if (dead) { built.dispose(); return; }
-      v = built;
-      built.setSize(1200, 800);
-      const got = cache.get(key) ?? built.plan(kind, 1800);
-      cache.set(key, got);
-      setImg(got);
-      setView(built);
-    }).catch(() => { if (!dead) setFailed(true); });
-    return () => { dead = true; v?.dispose(); };
-  }, [src.status, src.url, src.parts, kind, key]);
-  return { img, view, failed };
-}
 
 /** 2D plan / front elevation: the model's flat render with each mapped part
  *  as a live hotspot. Process register (ISA-101): thin neutral outline at

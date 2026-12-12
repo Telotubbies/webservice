@@ -10,7 +10,7 @@ import { Dialog, Drawer } from '../../ui/Drawer';
 import { Checkbox, Combobox, Input, NumberField, Select, Switch } from '../../ui/FormFields';
 import { Menu, Popover, Tooltip } from '../../ui/Popover';
 import { Tabs } from '../../ui/Tabs';
-import { toast } from '../../ui/Toaster';
+import { toast } from '../../ui/toast';
 import { applyTheme, writeThemePref, type ThemePref } from '../../theme/theme';
 import { useThemeName } from '../../theme/useTheme';
 import { Panel } from '../../viz/Panel';
@@ -174,8 +174,8 @@ function VizGallery() {
     <>
       <Section title="StatTile (md · hero · wall)">
         <div className="grid w-full gap-3 md:grid-cols-3">
-          <StatTile label="Belt temperature" value={73.4} unit="°C" pts={pts} limits={[{ v: 75, severity: 'critical' }]} ts={new Date().toISOString()} quality="good" />
-          <StatTile label="Mixer current" value={91.5} unit="A" pts={wave(60, 85, 8)} limits={[{ v: 90, severity: 'warning' }]} ts={new Date().toISOString()} quality="good" size="hero" />
+          <StatTile label="Belt temperature" value={73.4} unit="°C" pts={pts} limits={[{ v: 75, severity: 'critical' }]} ts={new Date(NOW).toISOString()} quality="good" />
+          <StatTile label="Mixer current" value={91.5} unit="A" pts={wave(60, 85, 8)} limits={[{ v: 90, severity: 'warning' }]} ts={new Date(NOW).toISOString()} quality="good" size="hero" />
           <StatTile label="Batches today" value={1418} decimals={0} pts={wave(60, 1400, 10)} sim size="wall" />
         </div>
       </Section>

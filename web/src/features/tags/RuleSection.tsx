@@ -17,7 +17,7 @@ const KINDS = ['hi', 'hihi', 'lo', 'lolo', 'stale'] as const;
 const SEVS = ['info', 'warning', 'critical'] as const;
 const HOURS = [24, 168, 720];
 
-export const rulesApi = {
+const rulesApi = {
   backtest: (org: string, site: string, b: Record<string, unknown>) =>
     request<Backtest>(v2(org, `/sites/${site}/alarm-rules:backtest`), { method: 'POST', body: JSON.stringify(b) }),
   pending: (org: string, site: string) => request<{ items: PendingRule[] }>(v2(org, `/sites/${site}/alarm-rules/pending`)),

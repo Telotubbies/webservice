@@ -6,7 +6,7 @@ import { Meter, BulletBar } from '../../viz/BulletBar';
 import { BarList } from '../../viz/BarList';
 import { pareto } from '../../viz/pareto';
 import '../../viz/i18n';
-import { createContext, useContext, useMemo } from 'react';
+import { useContext, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { sloStatus, STATUS_GLYPH, STATUS_TILE, STATUS_ORDER, type Status } from '../slo/slo';
 import { incidentApi, sloApi, type IncidentRow } from '../../lib/api';
@@ -25,26 +25,13 @@ import { TimeChart } from '../trends/TimeChart';
 import { useSeries, RETENTION_MS } from '../trends/useSeries';
 import { currentChartTheme, fmtNum, type Limit, type Pt } from '../trends/viz';
 import {
-  LEGACY_SERIES_COLORS, RANGE_MIN, SERIES_COLORS, alarmMatchesVars, resolveVarTag,
-  type DashVar, type RangeKey, type Widget,
+  BoardCtx, RANGE_MIN, SERIES_COLORS, alarmMatchesVars, resolveVarTag, seriesColor,
+  type RangeKey, type Widget,
 } from './model';
 import {
   AiLatencyBody, AiThroughputBody, MatDecisionBody, MatKpiBody, MatLiveBody, MatLogBody, MatMarginBody, MatMixBody,
 } from './aiWidgets';
 import type { Alarm, Quality, TagValue } from '../../types';
-
-// ── Board-level context ──────────────────────────────────────────────────────
-// Set by DashboardViewPage: paused window end (null = live), the "show
-// overlays" flag (alarm markers under timeseries), and the selected
-// template-variable values. Defaults keep the widget preview and any
-// detached render live and unfiltered.
-export interface BoardView {
-  endMs: number | null;
-  overlays: boolean;
-  vars: Record<string, string>;
-  varDefs: DashVar[];
-}
-export const BoardCtx = createContext<BoardView>({ endMs: null, overlays: false, vars: {}, varDefs: [] });
 
 /** History window for data widgets — live tail by default, fixed window
  *  when the board is paused/rewound. */
@@ -113,23 +100,15 @@ function alarmGroupLabel(w: Widget, k: string, t: (k: string) => string): string
 
 const short = (tag: string) => tag.split('.').slice(-2).join('.');
 /** Display unit: an author-typed unit wins, else the first tag's declared unit. */
-export const unitOfWidget = (w: Widget) => w.unit || SIGNALS[w.tags[0]]?.unit || '';
+const unitOfWidget = (w: Widget) => w.unit || SIGNALS[w.tags[0]]?.unit || '';
 const num = (v: number | boolean) => (typeof v === 'number' ? v : v ? 1 : 0);
 /** Signal unit -> its display scale (ratio -> %); a custom unit keeps the
  *  raw stored value so the unit the author typed stays true. */
 const scaleFor = (w: Widget, tag: string) => (v: number) => (w.unit ? v : displayNumber(tag, v));
 
-/** Render-time palette migration: a series still on a pre-ISA-101 default
- *  colour draws with the new default; colours the author picked stay. */
-export function seriesColor(w: Widget, i: number): string {
-  const c = (w.colors[i] ?? '').toLowerCase();
-  if (!c || LEGACY_SERIES_COLORS.includes(c)) return SERIES_COLORS[i] ?? SERIES_COLORS[0];
-  return w.colors[i];
-}
-
 export type Level = 'crit' | 'warn' | 'ok';
 /** Thresholds assume "higher is worse" (HiHi / Hi alarm style). */
-export function levelOf(v: number | null, w: Widget): Level {
+function levelOf(v: number | null, w: Widget): Level {
   if (v == null) return 'ok';
   if (w.crit != null && v >= w.crit) return 'crit';
   if (w.warn != null && v >= w.warn) return 'warn';
@@ -175,7 +154,7 @@ export function WidgetBody({ w, range }: { w: Widget; range: RangeKey }) {
 
 /** display range for gauge/bargauge — author yMin/yMax, else the signal's
  *  declared range, else 0..100. Values are in the widget's display unit. */
-export function rangeOf(w: Widget, tag: string): [number, number] {
+function rangeOf(w: Widget, tag: string): [number, number] {
   const sig = SIGNALS[tag]?.range;
   const lo = w.yMin ?? sig?.[0] ?? 0;
   const hi = w.yMax ?? sig?.[1] ?? lo + 100;

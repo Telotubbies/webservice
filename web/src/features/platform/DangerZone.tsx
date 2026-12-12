@@ -104,7 +104,7 @@ function Webhooks({ orgId, canWrite }: { orgId: string; canWrite: boolean }) {
                 <input type="checkbox" checked={events.has(ev)}
                        onChange={(e) => {
                          const n = new Set(events);
-                         e.target.checked ? n.add(ev) : n.delete(ev);
+                         if (e.target.checked) n.add(ev); else n.delete(ev);
                          setEvents(n);
                        }} />
                 {ev}

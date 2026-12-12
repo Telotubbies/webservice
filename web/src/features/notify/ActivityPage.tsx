@@ -6,7 +6,7 @@ import { Fragment, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { NavLink } from 'react-router';
 import { live } from '../../lib/live';
-import { useStore } from '../../lib/hooks';
+import { useNow, useStore } from '../../lib/hooks';
 import { PageBar, Card } from '../../shared/ui/Page';
 import { Icon } from '../../shared/ui/Icon';
 import { EmptyState } from '../../shared/ui/Feedback';
@@ -22,16 +22,16 @@ const KIND_KEY: Record<Kind, string> = {
 
 const TONE_CLASS: Record<string, string> = {
   critical: 'text-[var(--color-danger-bright)]', warning: 'text-[var(--color-warn)]',
-  ok: 'text-[#2a7e41]', info: 'text-[var(--color-blue)]', neutral: 'text-[var(--color-muted-pill)]',
+  ok: 'text-[var(--color-ok)]', info: 'text-[var(--color-blue)]', neutral: 'text-[var(--color-muted-pill)]',
 };
 
 export function ActivityPage() {
   const { t, i18n } = useTranslation();
-  const journalRev = useStore(() => live.journalRev);
+  const entries = useStore(() => live.journal);
+  const now = useNow(60_000);
   const [kind, setKind] = useState<Kind | null>(null);
   const [readAt, setReadAt] = useState(0);
 
-  const entries = useMemo(() => live.journal, [journalRev]);
   const counts = useMemo(() => {
     const m = new Map<Kind, number>();
     for (const e of entries) m.set(e.kind, (m.get(e.kind) ?? 0) + 1);
@@ -43,14 +43,14 @@ export function ActivityPage() {
   );
   /** Day-boundary grouping — journal is newest-first, so "today" leads. */
   const sections = useMemo(() => {
-    const start = new Date().setHours(0, 0, 0, 0);
+    const start = new Date(now).setHours(0, 0, 0, 0);
     const today = shown.filter((e) => Date.parse(e.ts) >= start);
     const earlier = shown.filter((e) => Date.parse(e.ts) < start);
     const out: [string, JournalEvent[]][] = [];
     if (today.length) out.push(['act.today', today]);
     if (earlier.length) out.push(['act.earlier', earlier]);
     return out;
-  }, [shown]);
+  }, [shown, now]);
 
   const renderRow = (ev: JournalEvent) => {
     const tone = journalTone(ev);

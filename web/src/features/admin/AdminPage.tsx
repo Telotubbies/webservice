@@ -4,6 +4,7 @@
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
 import { adminApi } from '../../lib/api';
+import { useNow } from '../../lib/hooks';
 import { useAdminOrg, useAdminSite } from './admin';
 import { PageBar, Card, Table } from '../../shared/ui/Page';
 import { PageSkeleton, Skeleton } from '../../shared/ui/Feedback';
@@ -16,6 +17,7 @@ export function AdminPage() {
   const { t } = useTranslation();
   const { orgId, orgName, orgRole, loading } = useAdminOrg();
   const { site, sites, setSiteId, loading: sitesLoading } = useAdminSite(orgId);
+  const now = useNow(30_000);
 
   const edges = useQuery({
     queryKey: ['admin-edges', orgId, site?.id],
@@ -32,7 +34,6 @@ export function AdminPage() {
   if (!orgId) return <><PageBar title={t('nav.admin')} /><div className="p-4"><Notice tone="warn">{t('auth.denied')}</Notice></div></>;
 
   const edgeItems = edges.data?.items ?? [];
-  const now = Date.now();
   const hbOf = (e: (typeof edgeItems)[number]) => e.last_hb ?? (e as { last_hb_at?: string | null }).last_hb_at ?? null;
   const st = (e: (typeof edgeItems)[number]) => edgeState({ status: e.status, lastHb: hbOf(e) }, now);
   const tagItems = tags.data?.items ?? [];

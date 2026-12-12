@@ -157,12 +157,9 @@ export function Tooltip({ label, children, side = 'bottom' }: { label: string; c
   const id = useId();
   const tip = useRef<HTMLDivElement>(null);
   const timer = useRef<number | undefined>(undefined);
-  const anchorEl = useRef<HTMLElement | null>(null);
-
   const show = useCallback((target: HTMLElement) => {
     const node = tip.current;
     if (!node) return;
-    anchorEl.current = target;
     if (!node.matches(':popover-open')) node.showPopover();
     const a = target.getBoundingClientRect();
     const p = placeFloating({ x: a.left, y: a.top, w: a.width, h: a.height }, { w: node.offsetWidth, h: node.offsetHeight },
@@ -177,21 +174,23 @@ export function Tooltip({ label, children, side = 'bottom' }: { label: string; c
   useEffect(() => () => window.clearTimeout(timer.current), []);
 
   const onEnter = useCallback((e: React.MouseEvent<HTMLElement>) => {
-    const target = e.currentTarget;
+    const target = (e.currentTarget.firstElementChild as HTMLElement | null) ?? e.currentTarget;
     window.clearTimeout(timer.current);
     timer.current = window.setTimeout(() => show(target), 400);
   }, [show]);
-  const child = cloneElement(children, {
-    'aria-describedby': id,
-    onMouseEnter: onEnter,
-    onMouseLeave: hide,
-    onFocus: (e: React.FocusEvent<HTMLElement>) => show(e.currentTarget),
-    onBlur: hide,
-    onKeyDown: (e: React.KeyboardEvent) => { if (e.key === 'Escape') hide(); },
-  });
+  const child = cloneElement(children, { 'aria-describedby': id });
   return (
     <>
-      {child}
+      <span
+        className="contents"
+        onMouseEnter={onEnter}
+        onMouseLeave={hide}
+        onFocus={(e) => show(e.target as HTMLElement)}
+        onBlur={hide}
+        onKeyDown={(e) => { if (e.key === 'Escape') hide(); }}
+      >
+        {child}
+      </span>
       <div
         ref={tip} id={id} role="tooltip" popover="manual"
         className="pointer-events-none m-0 max-w-64 rounded-control border-0 bg-chrome px-2 py-1 text-[12px] leading-4 text-white shadow-ply2"

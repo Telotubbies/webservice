@@ -18,11 +18,11 @@ const CONTROLS: SecRule['control'][] = ['access', 'credentials', 'edge', 'monito
 
 /** Score → text colour: green ≥ 80, amber ≥ 50, red below. */
 function scoreTone(p: number) {
-  return p >= 80 ? 'text-[#1c7a4f]' : p >= 50 ? 'text-[#b86e00]' : 'text-[#c6283c]';
+  return p >= 80 ? 'text-[var(--color-ok-ink)]' : p >= 50 ? 'text-[var(--color-caution-ink)]' : 'text-[var(--color-danger)]';
 }
 /** Round pass/fail badge used next to percentages. */
 const Mark = ({ ok }: { ok: boolean }) => (
-  <span aria-label={ok ? 'pass' : 'fail'} className={`inline-grid h-5 w-5 shrink-0 place-items-center rounded-full text-white ${ok ? 'bg-[#1c9a67]' : 'bg-[#e5304f]'}`}>
+  <span aria-label={ok ? 'pass' : 'fail'} className={`inline-grid h-5 w-5 shrink-0 place-items-center rounded-full text-white ${ok ? 'bg-[var(--color-ok)]' : 'bg-[var(--color-danger-bright)]'}`}>
     <DdIcon name={ok ? 'check' : 'cancel'} size={11} />
   </span>
 );

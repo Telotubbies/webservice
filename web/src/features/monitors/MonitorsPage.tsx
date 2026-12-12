@@ -15,7 +15,7 @@ import { SIGNALS } from '../../lib/plant';
 import { canAdmin } from '../../app/session';
 import { useAdminOrg } from '../admin/admin';
 import { useAlarms } from '../alarms/alarms';
-import { PageBar, PageBody, type PageTab } from '../../shared/ui/Page';
+import { PageBar, PageBody } from '../../shared/ui/Page';
 import { SeverityBadge } from '../../shared/ui/Status';
 import { EmptyState, ErrorState, SkeletonRows } from '../../shared/ui/Feedback';
 import { DdIcon } from '../../shared/ui/DdIcon';
@@ -23,7 +23,7 @@ import { Icon } from '../../shared/ui/Icon';
 import { FacetSidebar, passesFacets, toggleFacet, type FacetDef, type FacetSel } from '../../shared/ui/Facets';
 import { SavedViews } from '../../shared/ui/SavedViews';
 import { ExportCsvButton } from '../../shared/ui/ExportCsv';
-import { matchMonitor, monitorRows, STATUS_ORDER, type MonitorRow, type MonStatus } from './monitors';
+import { matchMonitor, monitorRows, STATUS_ORDER, useMonitoringTabs, type MonitorRow, type MonStatus } from './monitors';
 import './i18n';
 
 /* Same vocabulary as the priority badges: tint + shape for the abnormal
@@ -50,19 +50,6 @@ export function StatusPill({ status }: { status: MonStatus }) {
       <span aria-hidden className="text-[9px]">{STATUS_GLYPH[status]}</span>{t(`mon.${status}`)}
     </span>
   );
-}
-
-/** Tab strip shared by every Monitoring page (list, templates, triggered,
- *  downtimes, quality) — one definition so they never drift apart. */
-export function useMonitoringTabs(): PageTab[] {
-  const { t } = useTranslation();
-  return [
-    { to: '/monitors', label: t('mon.list'), end: true },
-    { to: '/monitors/templates', label: t('mon.templates'), end: true },
-    { to: '/alarms', label: t('mon.triggered'), end: true },
-    { to: '/downtimes', label: t('mon.downtimes') },
-    { to: '/alarms/quality', label: t('mon.quality') },
-  ];
 }
 
 export function MonitorsPage() {

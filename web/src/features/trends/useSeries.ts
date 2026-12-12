@@ -7,7 +7,7 @@ import { useQuery } from '@tanstack/react-query';
 import { api, tagQueryApi, type TagBucket } from '../../lib/api';
 import { getScope } from '../../lib/scope';
 import { live } from '../../lib/live';
-import { useStore } from '../../lib/hooks';
+import { useNow, useStore } from '../../lib/hooks';
 import { decimate, type Pt } from './viz';
 import { AGG_AFTER_MS, bucketFor, pathOf } from './agg';
 
@@ -111,7 +111,7 @@ export function useSeries(tags: string[], win: { fromMs: number; toMs: number | 
   });
 
   void ver; // re-derive the live tail on every store flush
-  const now = Date.now();
+  const now = useNow(isLive ? 1000 : 60_000);
   const from = isLive ? now - win.spanMs : win.fromMs;
   const to = win.toMs ?? now;
 

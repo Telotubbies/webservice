@@ -14,7 +14,7 @@ import '../notify/i18n';
 import './i18n';
 
 /** "in 59 min", "in 2 h 5 min" — a shelf is short, so minutes are the unit that matters. */
-export function timeLeft(until: string, now: number, t: (k: string, o?: Record<string, unknown>) => string): string {
+function timeLeft(until: string, now: number, t: (k: string, o?: Record<string, unknown>) => string): string {
   const s = Math.round((Date.parse(until) - now) / 1000);
   if (s <= 0) return t('shelve.expired');
   const m = Math.ceil(s / 60);

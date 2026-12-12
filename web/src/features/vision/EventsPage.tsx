@@ -22,18 +22,19 @@ const KINDS = ['rule_fire', 'blocked', 'dry_run', 'alert_object', 'material'] as
 /** Thumbnails need the bearer token — <img src> cannot send it, so fetch
  * into an object URL and revoke on swap/unmount. */
 function useAuthedThumb(orgId: string | null, ev: VisionEvent | null): string | null {
-  const [url, setUrl] = useState<string | null>(null);
+  const key = orgId && ev?.has_thumb ? `${orgId}:${ev.id}` : null;
+  const [res, setRes] = useState<{ key: string; url: string } | null>(null);
   useEffect(() => {
-    if (!orgId || !ev?.has_thumb) { setUrl(null); return; }
+    if (!key || !orgId || !ev) return;
     let dead = false;
     let obj: string | null = null;
     fetch(visionApi.thumbUrl(orgId, ev.id), { headers: { Authorization: `Bearer ${getToken()}` } })
       .then((r) => (r.ok ? r.blob() : Promise.reject(r.status)))
-      .then((b) => { if (!dead) { obj = URL.createObjectURL(b); setUrl(obj); } })
-      .catch(() => { if (!dead) setUrl(null); });
+      .then((b) => { if (!dead) { obj = URL.createObjectURL(b); setRes({ key, url: obj }); } })
+      .catch(() => { if (!dead) setRes(null); });
     return () => { dead = true; if (obj) URL.revokeObjectURL(obj); };
-  }, [orgId, ev?.id, ev?.has_thumb]); // eslint-disable-line react-hooks/exhaustive-deps
-  return url;
+  }, [key, orgId, ev?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  return key && res?.key === key ? res.url : null;
 }
 
 const fmt = (iso: string) => new Date(iso).toLocaleString();
@@ -107,17 +108,22 @@ export function EventsPage() {
   });
   // first page replaces; "load more" appends — dedup by event id so an
   // invalidated refetch of an already-loaded page never duplicates rows
-  useEffect(() => {
-    if (!events.data) return;
+  const scopeKey = `${orgId ?? ''}:${choice?.camera.id ?? ''}`;
+  const [prevScope, setPrevScope] = useState(scopeKey);
+  const [seenData, setSeenData] = useState<typeof events.data>(undefined);
+  if (prevScope !== scopeKey) {
+    setPrevScope(scopeKey);
+    setCursor(null); setStack([]); setSel(new Set()); setFocus(0);
+  }
+  if (events.data && events.data !== seenData) {
+    setSeenData(events.data);
     setStack((s) => {
       if (!cursor) return events.data!.items;
       const seen = new Set(s.map((x) => x.id));
       return [...s, ...events.data!.items.filter((x) => !seen.has(x.id))];
     });
-  }, [events.data]); // eslint-disable-line react-hooks/exhaustive-deps
+  }
   const reset = () => { setCursor(null); setStack([]); setSel(new Set()); setFocus(0); };
-  // org / camera switch drops the accumulated pages, cursor and selection
-  useEffect(() => { reset(); }, [orgId, choice?.camera.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const rules = useQuery({
     queryKey: ['vis-rules-map', orgId],

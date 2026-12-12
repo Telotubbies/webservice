@@ -41,10 +41,9 @@ export function MaterialPanel({ orgId, cam, admin, onClose }: { orgId: string; c
     queryKey: ['mat-snap', cam.id], queryFn: () => camApi.snapshot(orgId, cam.id).then((b) => URL.createObjectURL(b)),
     refetchInterval: 8_000, retry: false,
   });
-  const [s, setS] = useState<MatSettings | null>(null);
+  const [draft, setDraft] = useState<MatSettings | null>(null);
   const [msg, setMsg] = useState('');
   const [saved, setSaved] = useState(false);
-  useEffect(() => { if (schema.data && !s) setS(cam.material ?? { ...schema.data.defaults, enabled: false }); }, [schema.data, cam.material, s]);
   useEffect(() => () => { if (snap.data) URL.revokeObjectURL(snap.data); }, [snap.data]);
 
   const save = useMutation({
@@ -52,10 +51,11 @@ export function MaterialPanel({ orgId, cam, admin, onClose }: { orgId: string; c
     onSuccess: () => { setSaved(true); setMsg(''); void qc.invalidateQueries({ queryKey: ['mat-cams'] }); void qc.invalidateQueries({ queryKey: ['cameras'] }); },
     onError: (e) => setMsg(t('mat.errSave', { why: e instanceof ApiError ? e.message : '?' })),
   });
+  const s = draft ?? (schema.data ? (cam.material ?? { ...schema.data.defaults, enabled: false }) : null);
   if (!s || !schema.data) return <section className="rounded-[5px] border border-line bg-paper p-4"><SkeletonRows rows={4} /></section>;
 
   const R: Ranges = schema.data.ranges;
-  const set = (p: Partial<MatSettings>) => { setS({ ...s, ...p }); setSaved(false); };
+  const set = (p: Partial<MatSettings>) => { setDraft({ ...s, ...p }); setSaved(false); };
   const setPre = (p: Partial<MatSettings['preprocess']>) => set({ preprocess: { ...s.preprocess, ...p } });
   const setOut = (p: Partial<MatSettings['outputs']>) => set({ outputs: { ...s.outputs, ...p } });
   const ro = !admin;
@@ -166,7 +166,7 @@ export function MaterialPanel({ orgId, cam, admin, onClose }: { orgId: string; c
       {admin && (
         <div className="mt-4 flex items-center gap-2">
           <button type="button" className="btn btn-sm" disabled={save.isPending} onClick={() => save.mutate(s)}>{t('mat.save')}</button>
-          <button type="button" className="btn btn-sm btn-ghost" onClick={() => { setS({ ...schema.data.defaults, outputs: s.outputs, enabled: s.enabled }); setSaved(false); }}>{t('mat.reset')}</button>
+          <button type="button" className="btn btn-sm btn-ghost" onClick={() => { setDraft({ ...schema.data.defaults, outputs: s.outputs, enabled: s.enabled }); setSaved(false); }}>{t('mat.reset')}</button>
           {saved && <span className="text-[12px] text-ink-68" role="status">{t('mat.saved')}</span>}
         </div>
       )}

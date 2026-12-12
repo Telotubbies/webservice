@@ -248,11 +248,11 @@ function LinkStrip() {
 function NotifyBell() {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
-  const journal = useStore(() => live.journalRev);
-  const entries = useMemo(() => live.journal.slice(0, 20), [journal]);
+  const journal = useStore(() => live.journal);
+  const entries = useMemo(() => journal.slice(0, 20), [journal]);
   const [readAt, setReadAt] = useState(() => Date.now());
   const unread = useMemo(
-    () => live.journal.filter((e) => isUnread(e, readAt)).length,
+    () => journal.filter((e) => isUnread(e, readAt)).length,
     [journal, readAt],
   );
   const closeBell = useCallback(() => setOpen(false), []);
@@ -490,7 +490,7 @@ function FlyoutAction({ action, onNavigate }: { action: { to: string; key: strin
       to={action.to} onClick={onNavigate}
       className="group/act relative -ml-px flex h-[30px] items-center border-l border-transparent pl-3.5 pr-2 text-[14px] text-white/70 outline-none motion-safe:transition-colors hover:bg-white/[0.06] hover:text-nav-flyout-hi focus-visible:bg-white/[0.06] focus-visible:text-nav-flyout-hi"
     >
-      <DdIcon name="plus" size={11} aria-hidden className="absolute -left-[6px] top-1/2 -translate-y-1/2 bg-flyout py-px text-[#1e90ff]" />
+      <DdIcon name="plus" size={11} aria-hidden className="absolute -left-[6px] top-1/2 -translate-y-1/2 bg-flyout py-px text-blue-nav" />
       <span className="truncate">{t(action.key)}</span>
     </Link>
   );
@@ -712,9 +712,17 @@ function SideRow({ group, active, openId, setOpenId }: {
 export function Shell() {
   const { t } = useTranslation();
   const showAdmin = useOperateAnyOrg();
+  const { pathname } = useLocation();
   const [openId, setOpenId] = useState<string | null>(null);
   const [helpOpen, setHelpOpen] = useState(false);
-  const [navOpen, setNavOpen] = useState(false);
+  const [navOpenPath, setNavOpenPath] = useState<string | null>(null);
+  const navOpen = navOpenPath === pathname;
+  const setNavOpen = useCallback((v: boolean | ((o: boolean) => boolean)) => {
+    setNavOpenPath((p) => {
+      const next = typeof v === 'function' ? v(p === pathname) : v;
+      return next ? pathname : null;
+    });
+  }, [pathname]);
   const drawerRef = useRef<HTMLElement>(null);
   // Rail: 200 px with labels, or 56 px icons — remembered per browser.
   const [collapsed, setCollapsed] = useState(() => { try { return localStorage.getItem('wds.rail') === 'collapsed'; } catch { return false; } });
@@ -722,7 +730,6 @@ export function Shell() {
     try { localStorage.setItem('wds.rail', c ? 'expanded' : 'collapsed'); } catch { /* session-only */ }
     return !c;
   });
-  const { pathname } = useLocation();
   const role = useRole();
   const groups = navForRole(role, showAdmin);
   const current = activeGroup(pathname, groups);
@@ -733,7 +740,7 @@ export function Shell() {
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
       if (e.key === '?' && !(e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement)) setHelpOpen(true);
-      if (e.key === 'Escape') { setHelpOpen(false); setNavOpen(false); setOpenId(null); }
+      if (e.key === 'Escape') { setHelpOpen(false); setNavOpenPath(null); setOpenId(null); }
     };
     window.addEventListener('keydown', h);
     return () => window.removeEventListener('keydown', h);
@@ -749,7 +756,6 @@ export function Shell() {
       document.querySelector<HTMLElement>('button[aria-controls="nav-drawer"]')?.focus();
     }
   }, [navOpen]);
-  useEffect(() => { setNavOpen(false); }, [pathname]);
   return (
     /* .app-shell scopes the reduced-motion override; .chrome marks dark
        surfaces so focus rings switch to the light variant (index.css). */

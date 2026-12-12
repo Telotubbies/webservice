@@ -156,10 +156,11 @@ class LiveStore {
     if (!this.insightsSeeded) this.insightsSeeded = true; // WS push seeds too
     this.clearSeedError();
     const idx = this.insights.findIndex((x) => x.id === i.id);
-    if (idx >= 0) this.insights[idx] = { ...this.insights[idx], ...i };
-    else this.insights.unshift(i);
+    const next = idx >= 0
+      ? this.insights.map((x, k) => (k === idx ? { ...x, ...i } : x))
+      : [i, ...this.insights];
     // keep list bounded
-    if (this.insights.length > 500) this.insights.length = 500;
+    this.insights = next.length > 500 ? next.slice(0, 500) : next;
     this.insightRev++;
     this.poke();
   }
@@ -223,12 +224,12 @@ class LiveStore {
   /** Append one journal entry (newest-first ring, capped). id/ts are stamped
    *  here unless the caller supplies them — call sites stay one-liners. */
   pushJournal(ev: Omit<JournalEvent, 'id' | 'ts'> & Partial<Pick<JournalEvent, 'id' | 'ts'>>) {
-    this.journal.unshift({
+    const entry: JournalEvent = {
       id: `j${++this.journalSeq}`,
       ts: new Date().toISOString(),
       ...ev,
-    });
-    if (this.journal.length > JOURNAL_CAP) this.journal.length = JOURNAL_CAP;
+    };
+    this.journal = [entry, ...this.journal].slice(0, JOURNAL_CAP);
     this.journalRev++;
     this.poke();
   }

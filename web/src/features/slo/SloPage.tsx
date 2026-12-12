@@ -29,7 +29,7 @@ import './i18n';
 
 /** Starter set offered by "Add the default SLOs" on an empty org — templates
  *  only; the SLIs come from live tag data. */
-export const DEFAULT_SLOS = [
+const DEFAULT_SLOS = [
   { id: 'slo-belt', name: 'Conveyor belt availability', tag: 'plant1.sort.line1.conv1.speed_mps', target: 99.9, warning: 99.95, equipment: 'conveyor' },
   { id: 'slo-temp', name: 'Belt temperature telemetry', tag: 'plant1.sort.line1.conv1.temp_c', target: 99.5, warning: 99.7, equipment: 'conveyor' },
   { id: 'slo-bin', name: 'Bin level sensor uptime', tag: 'plant1.sort.line1.bin1.level_pct', target: 99.0, warning: 99.5, equipment: 'bin' },

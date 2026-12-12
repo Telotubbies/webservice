@@ -39,6 +39,9 @@ export interface RuleNotify {
   channel_ids: string[]; team_ids: string[]; oncall_team: string | null;
   min_severity: 'info' | 'warning' | 'critical'; on_clear: boolean;
 }
+export const EMPTY_NOTIFY: RuleNotify = {
+  channel_ids: [], team_ids: [], oncall_team: null, min_severity: 'info', on_clear: false,
+};
 
 // ── On-call ──────────────────────────────────────────────────────────────────
 

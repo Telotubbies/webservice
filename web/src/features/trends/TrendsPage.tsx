@@ -7,7 +7,7 @@
 // Drag across a chart to zoom — the zoom becomes a from/to window. Alarms of
 // the selected signals are drawn as hairlines on their chart.
 
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation, useSearchParams } from 'react-router';
 import { live, STALE_MS } from '../../lib/live';
@@ -47,12 +47,9 @@ const scalePts = (tag: string, pts: Pt[]): Pt[] =>
   (displayNumber(tag, 1) === 1 ? pts : pts.map((p) => ({ t: p.t, v: displayNumber(tag, p.v) })));
 const scaleV = (tag: string, v: number | null) => (v == null ? null : displayNumber(tag, v));
 
-/** Colour follows the entity: a tag keeps its slot while selected, so
- *  removing one signal never repaints the survivors. */
-function useSlots(sel: string[]): Map<string, number> {
-  const slots = useRef(new Map<string, number>());
-  const m = slots.current;
-  for (const k of [...m.keys()]) if (!sel.includes(k)) m.delete(k);
+function assignSlots(prev: Map<string, number>, sel: string[]): Map<string, number> {
+  const m = new Map<string, number>();
+  for (const [k, v] of prev) if (sel.includes(k)) m.set(k, v);
   for (const tag of sel) {
     if (m.has(tag)) continue;
     const used = new Set(m.values());
@@ -61,6 +58,20 @@ function useSlots(sel: string[]): Map<string, number> {
     m.set(tag, s);
   }
   return m;
+}
+
+/** Colour follows the entity: a tag keeps its slot while selected, so
+ *  removing one signal never repaints the survivors. */
+function useSlots(sel: string[]): Map<string, number> {
+  const [state, setState] = useState<{ sel: string[]; map: Map<string, number> }>(() => ({
+    sel, map: assignSlots(new Map(), sel),
+  }));
+  if (state.sel.length !== sel.length || state.sel.some((t, i) => t !== sel[i])) {
+    const map = assignSlots(state.map, sel);
+    setState({ sel, map });
+    return map;
+  }
+  return state.map;
 }
 
 export function TrendsPage() {
@@ -254,7 +265,7 @@ export function TrendsPage() {
                         const p0 = prev.series.find((x) => x.tag === s.tag);
                         return {
                           key: `${s.tag}~prev`, label: `${labelOf(s.tag, t)} (${t('viz2.previous')})`,
-                          color: cssVar('--color-ink-4', '#9aa4b1'), width: 1.5, unit, decimals: decimalsOf(s.tag),
+                          color: cssVar('--color-ink-4', 'rgb(154 164 177)'), width: 1.5, unit, decimals: decimalsOf(s.tag),
                           pts: scalePts(s.tag, (p0?.pts ?? []).map((p) => ({ t: p.t + shift, v: p.v }))),
                         };
                       }) : []),

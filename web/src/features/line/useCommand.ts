@@ -3,10 +3,11 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useQuery } from '@tanstack/react-query';
 import { api, ApiError, type ConflictBody } from '../../lib/api';
 import { live } from '../../lib/live';
 import { useStore } from '../../lib/hooks';
-import type { Command } from '../../types';
+import type { AlarmRule, Command } from '../../types';
 
 /** api.postCommand's body type predates reason / dry_run (api.ts is not F05's file). */
 type Body = Parameters<typeof api.postCommand>[0] & { reason?: string; dry_run?: boolean };
@@ -75,4 +76,17 @@ export function useCommand() {
   }, []);
 
   return { send, dryRun, tracked, error, busy, clearError: () => setError('') };
+}
+
+const LIMIT_KINDS = new Set(['hihi', 'hi', 'lo', 'lolo']);
+
+/** Enabled limit rules per tag, for the analog indicators. */
+export function useLimits(): Map<string, AlarmRule[]> {
+  const q = useQuery({ queryKey: ['alarm-rules'], queryFn: api.alarmRules, staleTime: 60_000 });
+  const m = new Map<string, AlarmRule[]>();
+  for (const r of q.data ?? []) {
+    if (!r.enabled || r.tag == null || r.threshold == null || !LIMIT_KINDS.has(r.kind)) continue;
+    m.set(r.tag, [...(m.get(r.tag) ?? []), r]);
+  }
+  return m;
 }
