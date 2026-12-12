@@ -229,7 +229,7 @@ export function Line3DPage() {
                 </li>
               ))}
             </ul>
-            {part ? <PartPanel part={part} kind={src.kinds[part.kind]} /> : <p className="text-[12px] text-ink-46">{t('line.selectHint')}</p>}
+            {part ? <div key={sel} className="panel-reveal"><PartPanel part={part} kind={src.kinds[part.kind]} /></div> : <p className="text-[12px] text-ink-46">{t('line.selectHint')}</p>}
           </Card>
           <nav
             aria-label={t('nav.grpPlant')}
