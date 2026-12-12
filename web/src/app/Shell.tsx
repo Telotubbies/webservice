@@ -14,7 +14,7 @@ import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import '../features/guide/i18n';
 import { InstallHint, MobileNav, OfflineBanner } from '../features/mobile/MobileChrome';
 import { loadOrgPolicy } from '../lib/policy';
-import { CLUSTER_LABEL, activeGroup, navForRole, type NavGroup, type NavItem, type NavSection } from './nav';
+import { CLUSTER_LABEL, activeGroup, isItAdmin, navForRole, type NavGroup, type NavItem, type NavSection } from './nav';
 import { enabled } from '../lib/features';
 import { normSeverity } from '../shared/ui/Status';
 import { Palette } from './Palette';
@@ -333,6 +333,7 @@ function UserMenu() {
         className="user-btn group/user grid h-10 w-10 shrink-0 place-items-center rounded md:h-7 md:w-7"
         onClick={() => setOpen((o) => !o)}
         aria-label={`${t('ui.userMenu')}: ${t('roles.' + role, { defaultValue: role })}`}
+        title={`${t('ui.userMenu')}: ${t('roles.' + role, { defaultValue: role })}`}
         aria-expanded={open} aria-haspopup="dialog"
       >
         <span className="grid h-6 w-6 place-items-center rounded-full bg-white/10 text-white/80 group-hover/user:bg-white/15">
@@ -425,12 +426,16 @@ function NavItemLink({ item, onNavigate }: { item: NavItem; onNavigate: () => vo
     <NavLink
       to={item.to} onClick={onNavigate}
       className={({ isActive }) =>
-        `mx-1 flex items-center gap-2.5 rounded px-2.5 py-2 text-[13px] ${
+        `mx-1 flex min-h-11 items-center gap-2.5 rounded px-2.5 py-2 text-[13px] ${
           isActive ? 'bg-white/10 font-semibold text-white shadow-[inset_3px_0_0_var(--color-blue-nav)]' : 'text-nav-dim hover:bg-nav-hover hover:text-white'
         }`
       }
     >
-      <DdIcon name={item.icon} size={14} /> {t(item.key)}
+      <DdIcon name={item.icon} size={14} />
+      <span className="min-w-0 flex-1 truncate">{t(item.key)}</span>
+      {item.adminOnly && (
+        <span className="shrink-0 rounded border border-white/15 bg-white/[0.06] px-1 py-px text-[9px] font-semibold text-white/65">{t('nav.apm')}</span>
+      )}
     </NavLink>
   );
 }
@@ -471,6 +476,9 @@ function FlyoutItem({ item, onNavigate }: { item: NavItem; onNavigate: () => voi
       }
     >
       <span className="truncate">{t(item.key)}</span>
+      {item.adminOnly && (
+        <span className="shrink-0 rounded border border-white/15 bg-white/[0.06] px-1 py-px text-[9px] font-semibold text-white/65">{t('nav.apm')}</span>
+      )}
       {item.badge === 'new' && (
         <span className="text-[9px] font-bold uppercase tracking-wider text-nav-badge">{t('nav.newBadge')}</span>
       )}
@@ -650,6 +658,7 @@ function SideRow({ group, active, openId, setOpenId }: {
       <button
         ref={btnRef}
         data-rail-row
+        title={t(group.group)}
         className={`${RAIL_ROW} ${open ? `relative z-[51] bg-flyout text-white${active ? ' font-semibold shadow-[inset_3px_0_0_var(--color-blue-nav)]' : ''}` : active ? RAIL_ACTIVE : RAIL_IDLE}`}
         /* The inset bar marks the group of the current page — "where am I" at a glance. */
         aria-current={active ? 'true' : undefined}
@@ -760,7 +769,13 @@ export function Shell() {
     /* .app-shell scopes the reduced-motion override; .chrome marks dark
        surfaces so focus rings switch to the light variant (index.css). */
     <div className="app-shell min-h-svh bg-ground text-ink" style={{ '--rail-w': collapsed ? '56px' : '200px' } as React.CSSProperties}>
-      <a href="#main" className="skip-link">{t('ui.skipToContent')}</a>
+      <a
+        href="#main"
+        onClick={() => document.getElementById('main')?.focus()}
+        className="skip-link sr-only focus:not-sr-only focus:fixed focus:left-2 focus:top-1.5 focus:z-[200] focus:rounded focus:bg-paper focus:px-3 focus:py-1.5 focus:text-[13px] focus:font-semibold focus:text-blue focus:shadow-pop focus:outline-2 focus:outline-offset-2 focus:outline-blue"
+      >
+        {t('ui.skipToContent')}
+      </a>
       {/* Sidebar — a full-height dark rail (200 px, or 56 px icons when
           collapsed): wordmark, Plant / Engineering clusters with labels,
           Platform and Admin below a rule, footer shortcuts. Below md it
@@ -850,12 +865,18 @@ export function Shell() {
           </button>
         </div>
         <div className="flex flex-1 flex-col gap-0.5 overflow-y-auto py-2">
-          {groups.map((g, i) => (
-            <Fragment key={g.group}>
-              {i > 0 && groups[i - 1].cluster !== g.cluster && <hr className="mx-2.5 my-1.5 border-0 border-t border-white/15" aria-hidden />}
-              <DrawerGroup group={g} active={current === g.group} onNavigate={() => setNavOpen(false)} />
-            </Fragment>
-          ))}
+          {groups.map((g, i) => {
+            const starts = i === 0 || groups[i - 1].cluster !== g.cluster;
+            const label = CLUSTER_LABEL[g.cluster];
+            return (
+              <Fragment key={g.group}>
+                {starts && (label
+                  ? <p className="overline px-2.5 pb-1 pt-2.5 !text-white/55" aria-hidden>{t(label)}</p>
+                  : i > 0 && <hr className="mx-2.5 my-1.5 border-0 border-t border-white/15" aria-hidden />)}
+                <DrawerGroup group={g} active={current === g.group} onNavigate={() => setNavOpen(false)} />
+              </Fragment>
+            );
+          })}
         </div>
       </aside>
 
@@ -878,7 +899,7 @@ export function Shell() {
           <AlarmSummaryChip />
           <TopClock />
           <LivePill />
-          {enabled('assistant') && (
+          {enabled('assistant') && isItAdmin(role) && (
             <NavLink
               to="/assistant"
               className={({ isActive }) => `hidden h-10 w-10 shrink-0 place-items-center rounded hover:bg-white/10 hover:text-white sm:grid md:h-7 md:w-7 ${isActive ? 'bg-white/10 text-white' : 'text-white/70'}`}

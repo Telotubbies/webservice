@@ -39,7 +39,8 @@ export function paletteCommands(c: PaletteCtx): PaletteCommand[] {
   const nav: PaletteCommand[] = c.nav
     .filter((g) => !g.gated || c.showAdmin)
     .flatMap((g) => g.items.map((i) => ({
-      id: `nav:${i.to}`, group: 'navigate' as const, label: c.t(i.key), hint: c.t(g.group), icon: i.icon,
+      id: `nav:${i.to}`, group: 'navigate' as const, label: c.t(i.key),
+      hint: i.adminOnly ? `${c.t(g.group)} · ${c.t('nav.apm')}` : c.t(g.group), icon: i.icon,
       run: () => c.navigate(i.to), enabled: true,
     })));
 
