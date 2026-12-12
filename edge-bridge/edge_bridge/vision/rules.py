@@ -10,9 +10,11 @@ Gate (evaluated per action at fire time):
   - rule enabled, camera enabled, site control_enabled, org ai_plc_write —
     all cached from the last applied cfg;
   - offline write window: while the broker link is down the gateway keeps
-    writing only for the window (org default 15 min, 0 = never); past it PLC
+    writing only for the window (org default 30 s, 0 = never); past it PLC
     writes are blocked (blocked_reason='offline_window'), detection/alarming
-    continues;
+    continues, and reconnect auto-disarm latches so post-reconnect PLC writes
+    stay blocked (blocked_reason='reconnect_disarmed') until a fresh cloud
+    cfg/arming update arrives;
   - cloud-placed camera: PLC writes blocked unless the rule has
     allow_cloud_write (blocked_reason='cloud_placement');
   - per tag: writable + range check vs the cfg tag limits, one write in
@@ -336,6 +338,8 @@ class RuleEngine:
         self._write_queued = 0                          # queued+running pool writes (under _lock)
         self._writes_dropped = 0                        # writes refused because the queue was full
         self._offline_since: float | None = None        # stamped at disconnect, not lazily
+        self._reconnect_disarmed: bool = False          # latched once an outage exceeds offline_write_window_s
+        self._last_offline_s: float | None = None       # longest outage since last cloud cfg/arming update
 
     # ------------------------------------------------- bridge state hooks
     def note_disconnected(self, _bridge=None) -> None:
@@ -346,8 +350,59 @@ class RuleEngine:
                 self._offline_since = self._now()
 
     def note_connected(self, _bridge=None) -> None:
+        disarmed_now = False
+        off = 0.0
         with self._lock:
-            self._offline_since = None
+            if self._offline_since is not None:
+                off = max(0.0, self._now() - self._offline_since)
+                self._offline_since = None
+                self._last_offline_s = off if self._last_offline_s is None \
+                    else max(self._last_offline_s, off)
+                if not self._reconnect_disarmed and self._window_exceeded_locked(off):
+                    self._reconnect_disarmed = True
+                    disarmed_now = True
+        if disarmed_now:
+            log.warning("reconnect auto-disarm latched after %.1fs offline — "
+                        "AI PLC writes blocked until fresh cloud cfg/arming", off)
+
+    def note_config_applied(self) -> None:
+        """Called when a fresh cfg/arming update is received from the cloud:
+        clears the reconnect auto-disarm latch so explicitly re-armed rules can write."""
+        with self._lock:
+            was_disarmed = self._reconnect_disarmed
+            self._reconnect_disarmed = False
+            self._last_offline_s = None
+        if was_disarmed:
+            log.info("reconnect auto-disarm cleared by fresh cloud cfg/arming update")
+
+    @property
+    def reconnect_disarmed(self) -> bool:
+        with self._lock:
+            return self._reconnect_disarmed
+
+    @staticmethod
+    def _offline_window_s(st: _CamState, rule: _Rule) -> float:
+        win = rule.offline_write_window_s
+        if win is None:
+            g = st.gate.get("offline_write_window_s", DEFAULT_OFFLINE_WINDOW_S)
+            win = g if isinstance(g, (int, float)) and not isinstance(g, bool) \
+                and 0 <= g <= 86400 else DEFAULT_OFFLINE_WINDOW_S
+        return win
+
+    def _window_exceeded_locked(self, off: float) -> bool:
+        """True if `off` meets/exceeds any known camera or rule offline window."""
+        for st in self._cams.values():
+            g = st.gate.get("offline_write_window_s", DEFAULT_OFFLINE_WINDOW_S)
+            cam_win = g if isinstance(g, (int, float)) and not isinstance(g, bool) \
+                and 0 <= g <= 86400 else DEFAULT_OFFLINE_WINDOW_S
+            if st.rules:
+                for r in st.rules:
+                    win = r.offline_write_window_s if r.offline_write_window_s is not None else cam_win
+                    if win == 0 or off >= win:
+                        return True
+            elif cam_win == 0 or off >= cam_win:
+                return True
+        return False
 
     # ------------------------------------------------------------- context
     def _now(self) -> float:
@@ -639,15 +694,21 @@ class RuleEngine:
             return "ai_write_disabled"
         if self._clock is not None and not self._clock.clock_ok:
             return "clock_untrusted"
+        win = self._offline_window_s(st, rule)
         if not self.online():
             off = self.offline_seconds()
-            win = rule.offline_write_window_s
-            if win is None:
-                g = st.gate.get("offline_write_window_s", DEFAULT_OFFLINE_WINDOW_S)
-                win = g if isinstance(g, (int, float)) and not isinstance(g, bool) \
-                    and 0 <= g <= 86400 else DEFAULT_OFFLINE_WINDOW_S
             if win == 0 or off >= win:
+                with self._lock:
+                    self._reconnect_disarmed = True
                 return "offline_window"
+        else:
+            self.note_connected()
+            with self._lock:
+                if self._reconnect_disarmed:
+                    return "reconnect_disarmed"
+                if self._last_offline_s is not None and (win == 0 or self._last_offline_s >= win):
+                    self._reconnect_disarmed = True
+                    return "reconnect_disarmed"
         spec = self._tag_spec(action["tag_path"])
         if spec is None or spec.get("writable") is not True:
             return "not_writable"

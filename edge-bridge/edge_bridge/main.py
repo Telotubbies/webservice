@@ -140,7 +140,8 @@ def main() -> int:
         on_material=rules.on_material,
         model_client=model_client,
         state_dir=cfg.state_dir)
-    cfg_client = CfgClient(cfg, holder, bridge, cfg.site_code, now=clock.now, vision=vision)
+    cfg_client = CfgClient(cfg, holder, bridge, cfg.site_code, now=clock.now,
+                           vision=vision, on_cfg_applied=rules.note_config_applied)
     # A cached backend cfg wins over tags.yaml; tags.yaml stays the fallback.
     cfg_client.load_cached()
     cred_client = CredClient(cfg, bridge.reconnect) if cfg.enrolled else None

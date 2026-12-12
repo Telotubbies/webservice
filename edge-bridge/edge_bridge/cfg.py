@@ -100,8 +100,9 @@ def _close(adapter: TagAdapter) -> None:
 
 class CfgClient:
     def __init__(self, cfg: Config, holder: AdapterHolder, bridge, site_code: str,
-                 now=None, vision=None):
+                 now=None, vision=None, on_cfg_applied=None):
         self._vision = vision          # VisionRunner | None (cameras slice of the cfg)
+        self._on_cfg_applied = on_cfg_applied
         self._cfg = cfg
         self._holder = holder
         self._bridge = bridge
@@ -154,6 +155,8 @@ class CfgClient:
             errors = self._apply(version, sources)
             cameras = doc.get("cameras") if isinstance(doc.get("cameras"), list) else []
             self._apply_cameras(cameras)
+            if self._on_cfg_applied is not None:
+                self._on_cfg_applied()
             self._persist({"version": version, "sources": self._effective(sources, errors),
                            "cameras": cameras})
             self._last_ack = {"version": version, "ok": not errors, "errors": errors}
