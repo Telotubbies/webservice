@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { NAV, navForRole } from './nav';
+import { activeGroup, isItAdmin, NAV, navForRole } from './nav';
 
 const IT_APM_ROUTES = [
   '/incidents',
@@ -39,5 +39,18 @@ describe('navForRole (Modern SCADA vs IT-APM gating)', () => {
         expect(routes).toContain(r);
       }
     }
+  });
+
+  test('isItAdmin matches only admin and owner', () => {
+    expect(isItAdmin('admin')).toBe(true);
+    expect(isItAdmin('owner')).toBe(true);
+    expect(isItAdmin('operator')).toBe(false);
+    expect(isItAdmin('viewer')).toBe(false);
+  });
+
+  test('activeGroup resolves longest matching route', () => {
+    expect(activeGroup('/')).toBe('nav.plantTwin');
+    expect(activeGroup('/production/stops')).toBe('nav.production');
+    expect(activeGroup('/alarms/quality')).toBe('nav.alarms');
   });
 });

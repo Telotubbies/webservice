@@ -206,7 +206,7 @@ export const NAV: NavGroup[] = ALL_NAV.map((g) => ({
   sections: g.sections?.map((s) => ({ ...s, items: keep(s.items)!, secondary: keep(s.secondary), action: enabled(s.action?.flag) ? s.action : undefined })).filter((s) => s.items.length),
 })).filter((g) => g.items.length);
 
-const isItAdmin = (role: string) => role === 'admin' || role === 'owner';
+export const isItAdmin = (role: string) => role === 'admin' || role === 'owner';
 
 /** Filter NAV by role: operators/viewers see pure Modern SCADA; IT/Admin roles
  *  (`admin` | `owner`) also see the 9 IT-APM observability items. */

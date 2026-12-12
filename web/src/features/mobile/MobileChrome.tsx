@@ -13,7 +13,7 @@ const TABS: { to: string; key: string; icon: DdIconName; end?: boolean; badge?: 
   // phones get the light KPI summary; the 3D twin (/) stays one tap away in More
   { to: '/overview', key: 'nav.overview', icon: 'home', end: true },
   { to: '/alarms', key: 'nav.alarms', icon: 'attention-circled', badge: true },
-  { to: '/stops', key: 'nav.stops', icon: 'pause' },
+  { to: '/production/stops', key: 'nav.stops', icon: 'pause' },
   { to: '/trends', key: 'nav.trends', icon: 'graph-line' },
 ];
 
@@ -21,12 +21,14 @@ const TABS: { to: string; key: string; icon: DdIconName; end?: boolean; badge?: 
 export function MobileNav({ onMore, moreOpen }: { onMore: () => void; moreOpen: boolean }) {
   const { t } = useTranslation();
   const { active } = useAlarms();
-  const base = 'relative flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 text-[11px] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-white';
+  const base = 'relative flex min-h-14 min-w-11 flex-1 flex-col items-center justify-center gap-0.5 px-1 text-[11px] transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-white';
+  const activeTab = 'bg-white/[0.08] font-semibold text-white shadow-[inset_0_2px_0_var(--color-blue-nav)]';
+  const idleTab = 'text-white/65 hover:text-white';
   return (
     <nav aria-label={t('mob.navLabel')} className="chrome fixed inset-x-0 bottom-0 z-30 flex border-t border-white/10 bg-rail pb-[env(safe-area-inset-bottom)] md:hidden">
       {TABS.map((tab) => (
         <NavLink key={tab.to} to={tab.to} end={tab.end}
-          className={({ isActive }) => `${base} ${isActive ? 'font-semibold text-white' : 'text-white/65'}`}>
+          className={({ isActive }) => `${base} ${isActive ? activeTab : idleTab}`}>
           <span className="relative">
             <DdIcon name={tab.icon} size={20} />
             {tab.badge && active.length > 0 && (
@@ -34,13 +36,13 @@ export function MobileNav({ onMore, moreOpen }: { onMore: () => void; moreOpen: 
                 aria-label={t('mob.activeAlarms', { count: active.length })}>{active.length > 99 ? '99+' : active.length}</span>
             )}
           </span>
-          {t(tab.key)}
+          <span className="max-w-full truncate">{t(tab.key)}</span>
         </NavLink>
       ))}
       <button type="button" onClick={onMore} aria-expanded={moreOpen} aria-controls="nav-drawer"
-        className={`${base} ${moreOpen ? 'font-semibold text-white' : 'text-white/65'}`}>
+        className={`${base} ${moreOpen ? activeTab : idleTab}`}>
         <DdIcon name="indented-list" size={20} />
-        {t('mob.more')}
+        <span className="max-w-full truncate">{t('mob.more')}</span>
       </button>
     </nav>
   );
@@ -51,7 +53,7 @@ export function OfflineBanner() {
   const { t } = useTranslation();
   if (useOnline()) return null;
   return (
-    <div role="status" className="fixed inset-x-0 top-10 z-30 flex items-center gap-2 bg-[var(--color-warn)] px-4 py-2 text-[13px] font-semibold text-black">
+    <div role="status" className="fixed inset-x-0 top-10 z-30 flex items-center gap-2 bg-[var(--color-warn)] px-4 py-2 text-[13px] font-semibold text-[var(--color-sev-ink)]">
       <span aria-hidden>⚠</span> {t('mob.offline')}
     </div>
   );
@@ -68,8 +70,8 @@ export function InstallHint() {
       <p className="font-semibold">{t('mob.install')}</p>
       {!canPromptInstall() && isIOS() && <p className="mt-1 text-ink-68">{t('mob.installIos')}</p>}
       <div className="mt-2 flex justify-end gap-2">
-        <button type="button" className="btn btn-ghost min-h-11" onClick={dismissInstall}>{t('mob.notNow')}</button>
-        {canPromptInstall() && <button type="button" className="btn min-h-11" onClick={() => void promptInstall()}>{t('mob.add')}</button>}
+        <button type="button" className="btn btn-ghost min-h-11 min-w-11 px-3" onClick={dismissInstall}>{t('mob.notNow')}</button>
+        {canPromptInstall() && <button type="button" className="btn min-h-11 min-w-11 px-3" onClick={() => void promptInstall()}>{t('mob.add')}</button>}
       </div>
     </div>
   );
