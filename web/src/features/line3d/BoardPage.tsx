@@ -8,10 +8,10 @@ import { canAdmin, useRole } from '../../app/session';
 import { Skeleton } from '../../shared/ui/Feedback';
 import {
   autoLayout, deriveGroups, deriveLinks, fillMissing, mappingIssues, moveItem, nudgeItem, partKey,
-  resizeItem, setFlag, toggleLink, type BoardLayout,
+  resizeItem, setFlag, toggleLink, toPartBoxes, type BoardLayout,
 } from './boardLayout';
 import { boardApi, capKey, DEMO_SHA, type BoardState } from './boardApi';
-import { toPartBoxes, type PartCapture } from './boardCapture';
+import type { PartCapture } from './boardCapture';
 import { BoardView } from './BoardView';
 import type { SceneSource } from './useSceneSource';
 import './i18n';

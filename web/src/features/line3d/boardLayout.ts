@@ -8,6 +8,7 @@
 
 import type { PlantPart } from '../../lib/plantModel';
 import type { PartBox } from './scene';
+import type { PartCapture } from './boardCapture';
 
 export interface Rect { x: number; y: number; w: number; h: number }
 export interface BoardItem extends Rect { locked?: boolean; hidden?: boolean }
@@ -325,3 +326,5 @@ export function fillMissing(l: BoardLayout, parts: PlantPart[], boxes: PartBox[]
 /** A hidden part is not drawn, unless hidden parts are shown or it is in alarm (an unacked alarm must stay visible). */
 export const partVisible = (hidden: boolean | undefined, showHidden: boolean, alarm: string | null | undefined): boolean =>
   !hidden || showHidden || !!alarm;
+
+export const toPartBoxes = (caps: PartCapture[]): PartBox[] => caps.map((c) => ({ key: c.key, min: c.box.min, max: c.box.max }));

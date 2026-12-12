@@ -8,7 +8,6 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import type { PlantPart } from '../../lib/plantModel';
 import { partKey } from './boardLayout';
-import type { PartBox } from './scene';
 
 export interface PartCapture {
   key: string;
@@ -24,7 +23,6 @@ const MAX_PX = 900;
 
 const round3 = (v: number[]) => v.map((x) => +x.toFixed(3)) as [number, number, number];
 
-export const toPartBoxes = (caps: PartCapture[]): PartBox[] => caps.map((c) => ({ key: c.key, min: c.box.min, max: c.box.max }));
 
 /** Render every drawable part (pipes are lines on the board, not pictures). */
 export async function capturePartImages(url: string, parts: PlantPart[]): Promise<PartCapture[]> {
