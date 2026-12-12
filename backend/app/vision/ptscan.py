@@ -69,9 +69,7 @@ def scan_bytes(data: bytes) -> None:
         if root in ("builtins", "__builtin__"):
             if name not in ALLOWED_BUILTINS:
                 raise UnsafeCheckpoint("forbidden_import", f"{mod}.{name}")
-        elif root not in ALLOWED_ROOTS:
-            raise UnsafeCheckpoint("forbidden_import", f"{mod}.{name}")
-        elif name in FORBIDDEN_NAMES:
+        elif root not in ALLOWED_ROOTS or name in FORBIDDEN_NAMES:
             raise UnsafeCheckpoint("forbidden_import", f"{mod}.{name}")
 
 

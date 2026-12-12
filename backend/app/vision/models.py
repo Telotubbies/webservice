@@ -1,3 +1,4 @@
+# ruff: noqa: B008  # FastAPI Depends/Query in route defaults
 """Vision model registry: models, immutable versions, upload + inspection,
 activation with licence attestation (plan M1-04 T3; roadmap 9.1, 9.3).
 
@@ -23,13 +24,13 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from ..core import config, objstore
-from ..tenancy import plans
 from ..db import audit
 from ..db.context import global_tx, tenant_tx
 from ..db.util import iso_z, utcnow
+from ..tenancy import plans
 from . import spool, storage
-from .ptscan import UnsafeCheckpoint, scan_pt
 from .inspect import MAX_CLASSES, InspectError, run_inspect
+from .ptscan import UnsafeCheckpoint, scan_pt
 from .results import clean_test_result
 
 log = logging.getLogger("wds.vision.models")
@@ -482,7 +483,7 @@ async def ingest_once(pools) -> int:
                 await objstore.mirror(storage.model_path(org_id, jid), objstore.key("models", org_id, jid, "onnx"))
             spool.cleanup(jid)
             handled += 1
-        except Exception:  # noqa: BLE001 — one bad job must not stop the loop
+        except Exception:
             log.exception("conversion ingest failed for %s", jid)
             _failures[jid] = _failures.get(jid, 0) + 1
             if _failures[jid] >= 5:       # stop retrying a job that cannot be ingested
@@ -544,6 +545,6 @@ async def ingest_loop(pools, period_s: float = 2.0) -> None:
                 await expire_stale(pools)
         except asyncio.CancelledError:
             raise
-        except Exception:  # noqa: BLE001
+        except Exception:
             log.exception("conversion ingest loop error")
         await asyncio.sleep(period_s)

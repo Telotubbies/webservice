@@ -18,9 +18,9 @@ from dataclasses import dataclass
 from uuid import UUID
 
 from ..db.context import tenant_tx
+from ..vision.cameras import cameras_for_cfg
 from . import secretbox
 from .routes import _TAG_SELECT, CFG_CHANNEL, _tag_json
-from ..vision.cameras import cameras_for_cfg
 
 log = logging.getLogger("wds.cfgpub")
 
@@ -201,7 +201,7 @@ class CfgPublisher:
                         "SELECT config_version FROM edges WHERE id=$1", edge.id)
                 if self._sent.get(edge.id) != cur:
                     await self.publish_edge(edge.org_id, edge.site_id, edge.id)
-            except Exception:  # noqa: BLE001
+            except Exception:
                 log.exception("cfg resync failed", extra={"edge_id": str(edge.id)})
 
     async def on_request(self, edge, have_version: int | None) -> None:
@@ -272,7 +272,7 @@ class CfgPublisher:
                 while not conn.is_closed():
                     try:
                         await asyncio.wait_for(wake.wait(), timeout=30)
-                    except asyncio.TimeoutError:
+                    except TimeoutError:
                         continue
                     wake.clear()
                     batch = list(pending)
@@ -280,13 +280,13 @@ class CfgPublisher:
                     for eid in batch:
                         try:
                             await self.publish_edge_id(eid)
-                        except Exception:  # noqa: BLE001
+                        except Exception:
                             log.exception("cfg publish failed",
                                           extra={"edge_id": str(eid)})
                 raise ConnectionError("wds_cfg listener connection closed")
             except asyncio.CancelledError:
                 raise
-            except Exception:  # noqa: BLE001
+            except Exception:
                 log.exception("wds_cfg listener down - retrying in 5s")
                 await asyncio.sleep(5)
             finally:

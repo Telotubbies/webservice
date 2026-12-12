@@ -156,14 +156,14 @@ def _s7(raw: object, tag_type: str) -> dict:
         suffix = suffix.lower()
         if suffix not in ("int", "dint", "real", "word"):
             raise AddressError("address", "type suffix must be :int, :dint, :real or :word")
-    m = re.fullmatch(r"DB([0-9]+)\.DB([XWD])([0-9]+)(?:\.([0-9]+))?", s, re.I)
+    m = re.fullmatch(r"DB([0-9]+)\.DB([XWD])([0-9]+)(?:\.([0-9]+))?", s, re.IGNORECASE)
     if m:
         area, db = "DB", int(m.group(1))
         kind, byte, bit = m.group(2).upper(), int(m.group(3)), m.group(4)
         if db < 1 or db > 65535:
             raise AddressError("address", "DB number out of range")
     else:
-        m = re.fullmatch(r"([MIQ])([WD])?([0-9]+)(?:\.([0-9]+))?", s, re.I)
+        m = re.fullmatch(r"([MIQ])([WD])?([0-9]+)(?:\.([0-9]+))?", s, re.IGNORECASE)
         if not m:
             raise AddressError("address", "unrecognized S7 address "
                                "(use DB1.DBX0.3, DB1.DBD4, MW10, I0.0, ...)")

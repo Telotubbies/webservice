@@ -8,7 +8,7 @@ total later changes, a NEW version row is written and a new event is enqueued wi
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 
 from ..db.context import active_org_ids, tenant_tx
 from ..db.util import iso_z, utcnow
@@ -108,6 +108,6 @@ async def close_periods(pools, now: datetime | None = None) -> int:
                         for m in machines:
                             wrote += await _close_one(tc, "hour", site, m, a, a + timedelta(hours=1), 3600.0,
                                                       {}, site["data_origin"])
-        except Exception:  # noqa: BLE001 - one org must not stop the sweep
+        except Exception:
             log.exception("summary close failed", extra={"org_id": str(org_id)})
     return wrote

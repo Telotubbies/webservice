@@ -1,9 +1,9 @@
+# ruff: noqa: B008  # FastAPI Depends/Query in route defaults
 """Browser side of the frame relay: signed stream URL, MJPEG stream, snapshot,
 and the MQTT handlers for vision/frame and vision/stat (plan M1-03 T5)."""
 
 from __future__ import annotations
 
-import asyncio
 import json
 import logging
 import math
@@ -176,7 +176,6 @@ async def snapshot(org: str, camera: str, request: Request, p=Depends(_user)):
 async def stream(org: str, camera: str, exp: int, sig: str, request: Request):
     """MJPEG. The signature (issued to a member for 60 s) is the credential, because
     <img> cannot send headers. Every failure is a plain 401."""
-    global _streams
     try:
         cam_id = UUID(camera)
     except ValueError:

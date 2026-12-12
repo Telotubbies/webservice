@@ -1,3 +1,4 @@
+# ruff: noqa: B008  # FastAPI Depends/Query in route defaults
 """Onboarding checklist (roadmap 1.3).
 
 `GET /api/v1/orgs/{org}/onboarding` derives six first-run steps from real

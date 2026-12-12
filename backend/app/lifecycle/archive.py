@@ -12,7 +12,7 @@ import csv
 import gzip
 import hashlib
 import io
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from pathlib import Path
 from uuid import UUID
 
@@ -21,8 +21,8 @@ from ..db.context import active_org_ids, tenant_tx
 
 
 def month_bounds(m: date) -> tuple[datetime, datetime]:
-    a = datetime(m.year, m.month, 1, tzinfo=timezone.utc)
-    b = datetime(m.year + (m.month == 12), m.month % 12 + 1, 1, tzinfo=timezone.utc)
+    a = datetime(m.year, m.month, 1, tzinfo=UTC)
+    b = datetime(m.year + (m.month == 12), m.month % 12 + 1, 1, tzinfo=UTC)
     return a, b
 
 

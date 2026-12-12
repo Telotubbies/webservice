@@ -1,3 +1,4 @@
+# ruff: noqa: B008  # FastAPI Depends/Query in route defaults
 """Reports (roadmap §9 Phase 5.4): shift / daily / weekly OEE / monthly alarm
 reports as CSV bytes + a simple HTML summary, downloadable on demand and
 emailed on a schedule.
@@ -21,7 +22,8 @@ import csv
 import html
 import io
 import logging
-from datetime import date, datetime, time as dtime, timedelta
+from datetime import datetime, timedelta
+from datetime import time as dtime
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
@@ -34,7 +36,7 @@ from ..core import jobs
 from ..db import audit
 from ..db.context import active_org_ids, tenant_tx
 from ..db.util import iso_z, utcnow
-from .oee import _machines, _oee_range, _oee_windows, _site_tz, _tz, current_shift
+from .oee import _machines, _oee_range, _site_tz, _tz, current_shift
 
 log = logging.getLogger("wds.reports")
 
@@ -80,11 +82,13 @@ def render_html(report: dict) -> bytes:
     parts = [
         "<!doctype html><html><head><meta charset='utf-8'>",
         f"<title>{_cell(report['title'])}</title>",
-        "<style>body{font-family:system-ui,sans-serif;color:#222;margin:24px}"
-        "h1{font-size:18px}h2{font-size:14px;margin:18px 0 4px}"
-        "table{border-collapse:collapse;font-size:12px}"
-        "th,td{border:1px solid #ccc;padding:3px 8px;text-align:left}"
-        "td.num{text-align:right;font-variant-numeric:tabular-nums}</style></head><body>",
+        (
+            "<style>body{font-family:system-ui,sans-serif;color:#222;margin:24px}"
+            "h1{font-size:18px}h2{font-size:14px;margin:18px 0 4px}"
+            "table{border-collapse:collapse;font-size:12px}"
+            "th,td{border:1px solid #ccc;padding:3px 8px;text-align:left}"
+            "td.num{text-align:right;font-variant-numeric:tabular-nums}</style></head><body>"
+        ),
         f"<h1>{_cell(report['title'])}</h1>",
         f"<p>{_cell(report['period']['from'])} – {_cell(report['period']['to'])}</p>",
     ]
@@ -345,7 +349,7 @@ async def report_sweep(pools, now: datetime | None = None, *, broker=None) -> in
                 for job_id in enqueued_ids:
                     await jobs.dispatch_job_hint(
                         broker, job_id, "send_email", org_id=org_id)
-        except Exception:  # noqa: BLE001 — one org must not stop the sweep
+        except Exception:
             log.exception("report sweep failed", extra={"org_id": str(org_id)})
     return total
 

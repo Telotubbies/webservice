@@ -1,4 +1,5 @@
-﻿"""Explore + datasets (F13): lagged correlation between two tags, and saved
+# ruff: noqa: B008  # FastAPI Depends/Query in route defaults
+"""Explore + datasets (F13): lagged correlation between two tags, and saved
 time-bucketed datasets exported as CSV.
 
 Exports are tenant-scoped (RLS) and never include simulated data: tags whose

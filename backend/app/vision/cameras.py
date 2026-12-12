@@ -1,3 +1,4 @@
+# ruff: noqa: B008  # FastAPI Depends/Query in route defaults
 """Camera CRUD and the camera slice of the edge cfg (plan M1-03 T3).
 
 The RTSP URL may carry credentials: it is sealed at rest, accepted on write,
@@ -15,12 +16,12 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from ..core import config
-from ..tenancy import plans
 from ..datasources import secretbox
 from ..datasources.routes import bump_config
 from ..db import audit
 from ..db.context import tenant_tx
 from ..db.util import iso_z
+from ..tenancy import plans
 from .material import MaterialCfg, check_output_tags
 from .videos import media_sig
 

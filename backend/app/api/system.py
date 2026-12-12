@@ -1,3 +1,4 @@
+# ruff: noqa: B008  # FastAPI Depends/Query in route defaults
 """Machine health/metrics probes and auth bootstrap / org creation routes."""
 
 from __future__ import annotations

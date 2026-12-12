@@ -1,3 +1,4 @@
+# ruff: noqa: B008  # FastAPI Depends/Query in route defaults
 """Camera model pin and per-class configuration (plan M1-04 T5; roadmap 9.3, 9.4).
 
 Pure helpers first (unit-tested), then the routes. Class config is keyed by
@@ -23,7 +24,6 @@ from ..db import audit
 from ..db.context import global_tx, tenant_tx
 from ..db.util import iso_z
 from . import storage
-from .models import version_json
 
 PALETTE = ["#e6194b", "#3cb44b", "#4363d8", "#f58231", "#911eb4", "#42d4f4",
            "#f032e6", "#bfef45", "#fabed4", "#469990", "#dcbeff", "#9a6324"]
@@ -44,7 +44,7 @@ def default_class_config(classes: list[str]) -> dict:
 def validate_class_config(cfg: dict, classes: list[str]) -> dict:
     """Full, normalised config for `classes`; ids not mentioned get defaults. ValueError on bad input."""
     if not isinstance(cfg, dict):
-        raise ValueError("class_config must be an object")
+        raise ValueError("class_config must be an object")  # noqa: TRY004
     out = default_class_config(classes)
     for k, v in cfg.items():
         if not (isinstance(k, str) and k.isdigit() and int(k) < len(classes)):

@@ -1,3 +1,4 @@
+# ruff: noqa: B008  # FastAPI Depends/Query in route defaults
 """Data-source + tag CRUD (spec 5.2 / 5.6 / 8).
 
 Mounted from main.py. Auth helpers (`_v2_org`, `_mutation_gate`, `st`,
@@ -22,10 +23,10 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field
 
-from ..tenancy import plans
 from ..db import audit
 from ..db.context import tenant_tx
 from ..db.util import iso_z
+from ..tenancy import plans
 from . import secretbox
 from .addresses import AddressError, parse_address, validate_connection
 from .taginput import BulkError, TagSpec, build_tag, parse_bulk_csv
@@ -582,7 +583,7 @@ async def _stored_opcua_draft(request: Request, p, org_id: UUID, edge_id: UUID,
     if s["secret_enc"] is not None:
         try:
             secrets = secretbox.open_(bytes(s["secret_enc"]))
-        except Exception:  # noqa: BLE001 - never echo crypto details
+        except Exception:
             log.exception("source secret could not be opened")
             raise HTTPException(500, "secret_unreadable") from None
     return {"id": str(sid), "protocol": "opcua", "connection": s["connection"],
@@ -652,17 +653,17 @@ async def tags_notify_listener(registry, pools) -> None:
             while not conn.is_closed():
                 try:
                     await asyncio.wait_for(dirty.wait(), timeout=30)
-                except asyncio.TimeoutError:
+                except TimeoutError:
                     continue
                 dirty.clear()
                 try:
                     await registry.refresh()
-                except Exception:  # noqa: BLE001
+                except Exception:
                     log.exception("registry refresh on wds_tags failed")
             raise ConnectionError("wds_tags listener connection closed")
         except asyncio.CancelledError:
             raise
-        except Exception:  # noqa: BLE001
+        except Exception:
             log.exception("wds_tags listener down - retrying in 5s")
             await asyncio.sleep(5)
         finally:
@@ -671,4 +672,4 @@ async def tags_notify_listener(registry, pools) -> None:
                     await pools.system.release(conn)
 
 
-__all__ = ["router", "bump_config", "tags_notify_listener"]
+__all__ = ["bump_config", "router", "tags_notify_listener"]

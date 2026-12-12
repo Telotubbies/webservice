@@ -229,16 +229,17 @@ class CommandManager:
             if refusal is not None:
                 return refusal
             site_id = tag.site_id  # composite FK pins tag to its own site
-            if self.cmd_limiter is not None:
-                # Doc 16 gate 7 — deliberately run AFTER gate 8's in-flight
-                # check: a 409 retry must not burn the caller's command
-                # budget, or one in-flight command plus a few retries would
-                # starve the tag into 429s until timeout (v4 T4). Only the
-                # create path spends a token — replays and 409s are free.
-                if not await self.cmd_limiter.allow(f"{user_id}:{tag.id}"):
-                    retry = await self.cmd_limiter.retry_after(f"{user_id}:{tag.id}")
-                    return 429, {"detail": "rate_limited",
-                                 "retry_after_s": max(1, math.ceil(retry))}
+            # Doc 16 gate 7 — deliberately run AFTER gate 8's in-flight
+            # check: a 409 retry must not burn the caller's command
+            # budget, or one in-flight command plus a few retries would
+            # starve the tag into 429s until timeout (v4 T4). Only the
+            # create path spends a token — replays and 409s are free.
+            if self.cmd_limiter is not None and not await self.cmd_limiter.allow(
+                f"{user_id}:{tag.id}"
+            ):
+                retry = await self.cmd_limiter.retry_after(f"{user_id}:{tag.id}")
+                return 429, {"detail": "rate_limited",
+                             "retry_after_s": max(1, math.ceil(retry))}
             cid = uuid.uuid4()
             now = utcnow()
             try:
@@ -302,7 +303,7 @@ class CommandManager:
                     command_topic(org_id, site_id, edge_id, rid), body):
                 raise TimeoutError("publish_failed")
             resp = await asyncio.wait_for(fut, timeout_s)
-        except asyncio.TimeoutError:
+        except TimeoutError:
             raise TimeoutError("edge_timeout") from None
         finally:
             self._pending_ops.pop(rid, None)

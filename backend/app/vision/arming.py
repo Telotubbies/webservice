@@ -1,4 +1,5 @@
-﻿"""Per-site AI approval (F21). AI may write to a PLC from a site only while a person has armed it:
+# ruff: noqa: B008  # FastAPI Depends/Query in route defaults
+"""Per-site AI approval (F21). AI may write to a PLC from a site only while a person has armed it:
 plan flag ai_plc_write AND an unrevoked site_ai_arming row. Arming needs step-up, an evidence
 reference (what was reviewed in dry-run), and lands in the audit chain. Dry-run stays the default:
 arming does not switch dry_run off on any rule or the material decision.

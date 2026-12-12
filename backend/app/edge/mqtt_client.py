@@ -105,7 +105,7 @@ class MQTTBridge:
         try:
             self.client.loop_stop()
             self.client.disconnect()
-        except Exception:  # noqa: BLE001 — shutdown best-effort
+        except Exception:  # noqa: BLE001, S110 — shutdown best-effort
             pass
 
     # -- paho callbacks (network thread — keep them cheap/thread-safe) -------
@@ -179,7 +179,7 @@ class MQTTBridge:
                     extra={"rc": info.rc, "topic": topic},
                 )
             return ok
-        except Exception:  # noqa: BLE001 — paho can raise on dead client
+        except Exception:
             log.exception("command publish raised")
             return False
 
@@ -195,7 +195,7 @@ class MQTTBridge:
             if not ok:
                 log.error("cred publish failed", extra={"rc": info.rc, "topic": topic})
             return ok
-        except Exception:  # noqa: BLE001
+        except Exception:
             log.exception("cred publish raised")
             return False
 
@@ -211,6 +211,6 @@ class MQTTBridge:
             if not ok:
                 log.error("cfg publish failed", extra={"rc": info.rc, "topic": topic})
             return ok
-        except Exception:  # noqa: BLE001
+        except Exception:
             log.exception("cfg publish raised")
             return False

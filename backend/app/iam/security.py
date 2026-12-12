@@ -31,22 +31,22 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import dataclasses
 import hashlib
 import json
 import logging
 import time
 import urllib.request
-import dataclasses
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from uuid import UUID
 
 import jwt as pyjwt
 
 from ..core import config
-from .auth import Principal, dev_principal
-from ..db.context import global_tx, key_tx, set_key_user, user_tx
 from ..core.ratelimit import TieredRateLimiter
+from ..db.context import global_tx, key_tx, set_key_user, user_tx
+from .auth import Principal, dev_principal
 
 log = logging.getLogger("backend.security")
 
@@ -247,7 +247,7 @@ class Security:
                                 disabled = await conn.fetchval(
                                     "SELECT disabled_at IS NOT NULL FROM users"
                                     " WHERE id=$1", p.user_id)
-                        except Exception:  # noqa: BLE001 — fail closed
+                        except Exception:
                             log.exception("dev membership lookup failed — failing closed")
                             raise AuthError("authorization store unavailable") from None
                         if disabled:
@@ -285,7 +285,7 @@ class Security:
                     " FROM api_keys WHERE key_hash=$1", h)
                 if k is None or k["revoked_at"] is not None:
                     raise AuthError()
-                if k["expires_at"] is not None and k["expires_at"] <= datetime.now(timezone.utc):
+                if k["expires_at"] is not None and k["expires_at"] <= datetime.now(UTC):
                     raise AuthError("api key expired")
                 await set_key_user(conn, k["user_id"])
                 u = await conn.fetchrow("SELECT sub, disabled_at FROM users WHERE id=$1", k["user_id"])
@@ -301,11 +301,11 @@ class Security:
                     " LEFT JOIN plans p ON p.code = o.plan WHERE o.id=$1",
                     k["org_id"])
                 last = k["last_used_at"]
-                if last is None or (datetime.now(timezone.utc) - last).total_seconds() > 60:
+                if last is None or (datetime.now(UTC) - last).total_seconds() > 60:
                     await conn.execute("UPDATE api_keys SET last_used_at=now() WHERE key_hash=$1", h)
         except AuthError:
             raise
-        except Exception:  # noqa: BLE001 - authz store down must not open the gate
+        except Exception:
             log.exception("api key lookup failed - failing closed")
             raise AuthError("authorization store unavailable") from None
         org_id, role = k["org_id"], m["role"]
@@ -345,7 +345,7 @@ class Security:
             async with global_tx(self.pools.app) as conn:
                 exists = await conn.fetchval(
                     "SELECT EXISTS(SELECT 1 FROM revoked_sessions WHERE sid=$1)", sid)
-        except Exception:  # noqa: BLE001 — DB down must not open the gate
+        except Exception:
             log.exception("revoked_sessions check failed — failing closed")
             raise AuthError("authorization store unavailable") from None
         if exists:
@@ -388,7 +388,7 @@ class Security:
                 else:
                     row = await conn.fetchrow(
                         "SELECT id, disabled_at FROM users WHERE sub=$1", sub)
-        except Exception:  # noqa: BLE001
+        except Exception:
             log.exception("user lookup failed — failing closed")
             raise AuthError("authorization store unavailable") from None
         if row is None:
@@ -405,7 +405,7 @@ class Security:
                         " JOIN organizations o ON o.id = m.org_id")
                 org_roles = {r["org_id"]: r["role"] for r in rows}
                 mfa_orgs = frozenset(r["org_id"] for r in rows if r["mfa_required"])
-            except Exception:  # noqa: BLE001
+            except Exception:
                 log.exception("membership lookup failed — failing closed")
                 raise AuthError("authorization store unavailable") from None
         return _AuthzRec(time.monotonic(), uid, disabled, org_roles, mfa_orgs)
@@ -550,7 +550,7 @@ class Security:
                 disabled = {r["id"] for r in await conn.fetch(
                     "SELECT id FROM users WHERE id = ANY($1::uuid[])"
                     " AND disabled_at IS NOT NULL", uids)}
-        except Exception:  # noqa: BLE001 — retry next tick; evict nothing
+        except Exception:
             log.exception("authz sweep: revocation probe failed — skipping")
             return
         # memberships are RLS user-scoped — one read per distinct user
@@ -561,14 +561,12 @@ class Security:
                     rows = await conn.fetch(
                         "SELECT org_id, role FROM memberships")
                 roles_by_uid[uid] = {r["org_id"]: r["role"] for r in rows}
-            except Exception:  # noqa: BLE001 — skip this user this tick
+            except Exception:
                 log.exception("authz sweep: membership read failed — skipping user")
                 roles_by_uid[uid] = None
         for client in clients:
             close = None
-            if client.sid and client.sid in revoked:
-                close = 4401
-            elif client.user_id in disabled:
+            if client.sid and client.sid in revoked or client.user_id in disabled:
                 close = 4401
             else:
                 roles = roles_by_uid.get(client.user_id)
@@ -595,7 +593,7 @@ async def authz_sweep(security: Security, interval_s: float) -> None:
             await security.revalidate_ws_clients()
         except asyncio.CancelledError:
             raise
-        except Exception:  # noqa: BLE001 — a tick failure must not kill it
+        except Exception:
             log.exception("wds_authz sweep tick failed")
 
 
@@ -616,14 +614,14 @@ async def authz_listener(security: Security) -> None:
             # never arrives — catch it here instead of waiting a full sweep.
             try:
                 await security.revalidate_ws_clients()
-            except Exception:  # noqa: BLE001 — sweep ticks will retry
+            except Exception:
                 log.exception("wds_authz resubscribe revalidation failed")
             while not conn.is_closed():
                 await asyncio.sleep(30)
             raise ConnectionError("listener connection closed")
         except asyncio.CancelledError:
             raise
-        except Exception:  # noqa: BLE001
+        except Exception:
             log.exception("wds_authz listener down — retrying in 5s")
             await asyncio.sleep(5)
         finally:

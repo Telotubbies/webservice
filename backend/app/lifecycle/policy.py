@@ -43,7 +43,7 @@ async def retention_sweep(pools) -> dict[str, int]:
                     out[cls] += n
                     if n < BATCH:
                         break
-            except Exception:  # noqa: BLE001 - a missing grant on one class must not stop the others
+            except Exception:
                 log.exception("retention class failed", extra={"org_id": str(org_id), "class": cls})
     if any(out.values()):
         log.info("retention sweep", extra={"deleted": out})

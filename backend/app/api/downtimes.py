@@ -1,23 +1,20 @@
+# ruff: noqa: B008  # FastAPI Depends/Query in route defaults
 """v2 admin API: downtimes — maintenance windows that mute alarm raising. Moved verbatim from main.py."""
 
 from __future__ import annotations
 
-from ..iam.auth import Principal
+from datetime import datetime, timedelta
+from uuid import UUID
+
+import asyncpg
+from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import Response
+from pydantic import BaseModel, Field, model_validator
+
 from ..db import audit
 from ..db.util import iso_z
-from datetime import datetime
-from datetime import timedelta
-from fastapi import Depends
-from fastapi import HTTPException
-from fastapi import Request
-from fastapi.responses import Response
-from pydantic import BaseModel
-from pydantic import Field
-from pydantic import model_validator
-from uuid import UUID
-import asyncpg
 from ..deps import _OPERATE, _mutation_gate, _uuid_or_404, _v2_org, org_tx, require_user
-from fastapi import APIRouter
+from ..iam.auth import Principal
 
 router = APIRouter()
 

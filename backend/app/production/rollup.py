@@ -15,8 +15,9 @@ HISTORY_MAX_AGE_S) are re-aggregated by a deeper pass once an hour.
 from __future__ import annotations
 
 import logging
+import math
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from ..core import config
 from ..db.context import active_org_ids, tenant_tx
@@ -29,7 +30,7 @@ DEEP_WINDOW = timedelta(seconds=config.HISTORY_MAX_AGE_S) + timedelta(hours=1)
 DEEP_EVERY_S = 3600.0
 BACKFILL_STEP = timedelta(days=1)
 RETAIN_1M_DAYS = 90
-_EPOCH = datetime(2000, 1, 1, tzinfo=timezone.utc)
+_EPOCH = datetime(2000, 1, 1, tzinfo=UTC)
 
 _last_deep = 0.0
 # Orgs whose first-run backfill probe already ran in this process. An org with
@@ -43,7 +44,7 @@ def numeric_value(v) -> float | None:
     (NaN/inf would poison every aggregate, so they are NULL too)."""
     if isinstance(v, bool):
         return 1.0 if v else 0.0
-    if isinstance(v, (int, float)) and v == v and v not in (float("inf"), float("-inf")):
+    if isinstance(v, (int, float)) and math.isfinite(v):
         return float(v)
     return None
 
@@ -110,7 +111,7 @@ async def refresh_all(pools) -> int:
     """One refresher at a time across replicas; skip silently if another holds
     the lock. Returns the number of org windows refreshed."""
     global _last_deep
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     deep = time.monotonic() - _last_deep >= DEEP_EVERY_S
     window = DEEP_WINDOW if deep else FRESH_WINDOW
     async with pools.system.acquire() as conn:
@@ -123,7 +124,7 @@ async def refresh_all(pools) -> int:
                     async with tenant_tx(pools.system, org_id) as tc:
                         await refresh_org(tc, now, window, org_id)
                     done += 1
-                except Exception:  # noqa: BLE001 — one org must not stall the rest
+                except Exception:
                     log.exception("rollup refresh failed", extra={"org": str(org_id)})
         finally:
             await conn.execute("SELECT pg_advisory_unlock($1)", ROLLUP_LOCK)
@@ -134,7 +135,7 @@ async def refresh_all(pools) -> int:
 
 async def ensure_partitions(pools, months_ahead: int = 3) -> int:
     """Pre-create current-1 .. +months_ahead monthly partitions of tag_history."""
-    today = datetime.now(timezone.utc).date()
+    today = datetime.now(UTC).date()
     async with pools.system.acquire() as conn:
         return await conn.fetchval(
             "SELECT wds_history_ensure_partitions($1, $2)",
@@ -144,7 +145,7 @@ async def ensure_partitions(pools, months_ahead: int = 3) -> int:
 async def drop_expired_partitions(pools, max_retention_days: int) -> int:
     """Whole months older than the longest plan retention are dropped outright
     (instant, no vacuum). Shorter per-org retention stays a row DELETE."""
-    cutoff = datetime.now(timezone.utc) - timedelta(days=max_retention_days)
+    cutoff = datetime.now(UTC) - timedelta(days=max_retention_days)
     async with pools.system.acquire() as conn:
         return await conn.fetchval("SELECT wds_history_drop_before($1)", cutoff)
 

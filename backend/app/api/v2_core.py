@@ -1,3 +1,4 @@
+# ruff: noqa: B008  # FastAPI Depends/Query in route defaults
 """v2 REST core routes — CONTRACT.v2 §3/§4 org+site-scoped resources."""
 
 from __future__ import annotations

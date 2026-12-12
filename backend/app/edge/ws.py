@@ -151,7 +151,7 @@ async def read_auth_frame(ws: WebSocket) -> dict:
     """
     try:
         message = await asyncio.wait_for(ws.receive(), timeout=AUTH_TIMEOUT_S)
-    except asyncio.TimeoutError as e:
+    except TimeoutError as e:
         raise WSAuthError("no auth frame") from e
     # websocket.disconnect, or a receive carrying bytes instead of text
     if message.get("type") != "websocket.receive" or not isinstance(
@@ -234,7 +234,7 @@ class WSManager:
         if not self._pending_publishes:
             return
         pending = list(self._pending_publishes)
-        done, still_pending = await asyncio.wait(pending, timeout=timeout)
+        _done, still_pending = await asyncio.wait(pending, timeout=timeout)
         for task in still_pending:
             task.cancel()
         if still_pending:
@@ -322,7 +322,7 @@ class WSManager:
                     else:
                         event = await asyncio.wait_for(
                             client.queue.get(), timeout=timeout)
-                except asyncio.TimeoutError:
+                except TimeoutError:
                     event = None
                 if event is not None:
                     await client.ws.send_text(
@@ -411,7 +411,7 @@ class WSManager:
         }
         try:
             await self._broker.publish_event(routing_key, payload, org_id=org_id)
-        except Exception:  # noqa: BLE001 — transient broker error must not crash callers
+        except Exception:
             log.warning(
                 "ws fan-out publish failed",
                 extra={"routing_key": routing_key},

@@ -35,17 +35,17 @@ from .tasks import (
 )
 
 __all__ = [
-    "JsonFormatter",
-    "ProcessRole",
     "ROLE_ENV_VAR",
     "START_TIME",
-    "State",
     "TASK_ROLES",
     "TASK_SPECS",
+    "VALID_ROLES",
+    "JsonFormatter",
+    "ProcessRole",
+    "State",
     "TaskRole",
     "TaskSpec",
     "TelemetryMsg",
-    "VALID_ROLES",
     "_handle_cfg",
     "_handle_cmd_resp",
     "_handle_heartbeat",

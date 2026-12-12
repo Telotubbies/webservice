@@ -1,3 +1,4 @@
+# ruff: noqa: B008  # FastAPI Depends/Query in route defaults
 """Demo-video upload and the edge media download (spec 6.2, plan M1-03 T2).
 
 Upload is a raw request body (`POST …/videos?filename=x.mp4`), not multipart:

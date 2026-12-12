@@ -1,3 +1,4 @@
+# ruff: noqa: B008  # FastAPI Depends/Query in route defaults
 """Vision rule CRUD (roadmap 9.7). Rules live ONLY in the backend — every
 mutation bumps the edge config_version so the gateway receives the new rule
 set inside its next cfg (cameras[].rules); the gateway never edits them.
@@ -8,7 +9,6 @@ explicitly turns dry_run off (U5/spec: a plant-affecting action starts safe).
 
 from __future__ import annotations
 
-from typing import Literal
 from uuid import UUID
 
 import asyncpg

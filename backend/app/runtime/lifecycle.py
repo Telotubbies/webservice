@@ -66,7 +66,7 @@ async def boot_runtime(role: ProcessRole) -> tuple[State, list[asyncio.Task]]:
         if runs_reconcile_on_boot(role):
             try:
                 await asyncio.wait_for(st.reconciler.reconcile(), timeout=15.0)
-            except Exception:  # noqa: BLE001 — reconcile retries on its own cadence
+            except Exception:
                 log.exception("initial dynsec reconcile failed — continuing")
 
     if needs_mqtt(role):
@@ -82,7 +82,7 @@ async def boot_runtime(role: ProcessRole) -> tuple[State, list[asyncio.Task]]:
     if runs_partitions_on_boot(role):
         try:  # ingest/rollups must find the month's partition on the first sample
             await rollup.ensure_partitions(st.pools)
-        except Exception:  # noqa: BLE001 — rows fall into the default partition meanwhile
+        except Exception:
             log.exception("initial history partitions failed — continuing")
 
     tasks = start_role_tasks(st, role)

@@ -1,3 +1,4 @@
+# ruff: noqa: B008  # FastAPI Depends/Query in route defaults
 """Production KPIs (roadmap §9 Phase 5.1–5.3): shifts + working calendar,
 machine state mapping, downtime auto-records + operator classification, and
 OEE (availability / performance / quality) from tag_history.
@@ -16,7 +17,8 @@ from __future__ import annotations
 
 import logging
 import re
-from datetime import date, datetime, time as dtime, timedelta, timezone
+from datetime import date, datetime, timedelta
+from datetime import time as dtime
 from uuid import UUID
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -791,7 +793,7 @@ async def machine_timeline(org: str, site: str, device: str, request: Request,
 @router.get("/api/v1/orgs/{org}/sites/{site}/machines/{device}/products")
 async def list_products(org: str, site: str, device: str, request: Request, p=Depends(_user)):
     m = _m()
-    org_id, site_id = m._v2_scope(org, site, p)
+    org_id, _site_id = m._v2_scope(org, site, p)
     dev = m._uuid_or_404(device, "machine")
     async with tenant_tx(m.st(request).pools.app, org_id) as tc:
         rows = await tc.fetch(
@@ -806,7 +808,7 @@ async def list_products(org: str, site: str, device: str, request: Request, p=De
 async def upsert_product(org: str, site: str, device: str, body: ProductIn,
                          request: Request, p=Depends(_user)):
     m = _m()
-    org_id, site_id = m._v2_scope(org, site, p, need=m._CONFIG)
+    org_id, _site_id = m._v2_scope(org, site, p, need=m._CONFIG)
     dev = m._uuid_or_404(device, "machine")
     await m._mutation_gate(request, p.user_id)
     async with tenant_tx(m.st(request).pools.app, org_id, p.user_id) as tc:
@@ -831,7 +833,7 @@ async def upsert_product(org: str, site: str, device: str, body: ProductIn,
 async def delete_product(org: str, site: str, device: str, prod: str,
                          request: Request, p=Depends(_user)):
     m = _m()
-    org_id, site_id = m._v2_scope(org, site, p, need=m._CONFIG)
+    org_id, _site_id = m._v2_scope(org, site, p, need=m._CONFIG)
     dev, pid = m._uuid_or_404(device, "machine"), m._uuid_or_404(prod, "product")
     await m._mutation_gate(request, p.user_id)
     async with tenant_tx(m.st(request).pools.app, org_id, p.user_id) as tc:
@@ -1191,6 +1193,6 @@ async def downtime_sweep(pools, now: datetime | None = None) -> int:
                 for mp in maps:
                     await _sweep_machine(tc, dict(mp))
                     touched += 1
-        except Exception:  # noqa: BLE001 — one org must not stop the sweep
+        except Exception:
             log.exception("downtime sweep failed", extra={"org_id": str(org_id)})
     return touched

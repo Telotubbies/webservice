@@ -20,7 +20,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from .alarming import notify
-from .alarming.alarms import RULES_NOTIFY_CHANNEL  # noqa: F401 — compat re-export for alarming.notify
+from .alarming.alarms import RULES_NOTIFY_CHANNEL
 from .alarming.push import router as push_router
 from .api import routers as api_routers
 from .api.edges import (
@@ -28,12 +28,18 @@ from .api.edges import (
     EdgeIn,
     EnrollIn,
     _edge_json,
+)
+from .api.edges import (
     router as edges_router,
 )
-from .api.system import OrgCreateIn, ROLE_PERMISSIONS, _db_up, router as system_router
-from .api.v1_compat import CommandIn, router as v1_compat_router
-from .api.v2_core import CommandInV2, _v2_tag, router as v2_core_router
-from .api.ws import _close_at_exp, router as ws_router
+from .api.system import ROLE_PERMISSIONS, OrgCreateIn, _db_up
+from .api.system import router as system_router
+from .api.v1_compat import CommandIn
+from .api.v1_compat import router as v1_compat_router
+from .api.v2_core import CommandInV2, _v2_tag
+from .api.v2_core import router as v2_core_router
+from .api.ws import _close_at_exp
+from .api.ws import router as ws_router
 from .artifacts import router as artifacts_router
 from .core import config
 from .core.observability import ObservabilityMiddleware
@@ -41,11 +47,11 @@ from .datasets.routes import router as datasets_router
 from .datasources.routes import router as datasources_router
 from .decisions.routes import router as decisions_router
 from .deps import (
-    CONFIG_ROLES,
-    Scope,
     _CONFIG,
     _OPERATE,
     _READ,
+    CONFIG_ROLES,
+    Scope,
     _authenticate,
     _effective_org_roles,
     _mutation_gate,
@@ -82,9 +88,9 @@ from .production.handovers import router as handovers_router
 from .production.oee import router as oee_router
 from .production.reports import router as reports_router
 from .runtime import (
+    START_TIME,
     JsonFormatter,
     ProcessRole,
-    START_TIME,
     State,
     TelemetryMsg,
     _handle_cfg,
@@ -99,7 +105,8 @@ from .runtime import (
     resolve_role,
     setup_logging,
 )
-from .tenancy import onboarding, orgapi, platform as platform_api
+from .tenancy import onboarding, orgapi
+from .tenancy import platform as platform_api
 from .vision.arming import router as arming_router
 from .vision.cameras import router as cameras_router
 from .vision.classes import router as classes_router
@@ -243,3 +250,59 @@ def create_app(role: ProcessRole | None = None) -> FastAPI:
 
 
 app = create_app()
+
+__all__ = [
+    "CONFIG_ROLES",
+    "ENROLL_BODY_MAX",
+    "ROLE_PERMISSIONS",
+    "RULES_NOTIFY_CHANNEL",
+    "START_TIME",
+    "_CONFIG",
+    "_OPERATE",
+    "_READ",
+    "CommandIn",
+    "CommandInV2",
+    "EdgeIn",
+    "EnrollIn",
+    "JsonFormatter",
+    "OrgCreateIn",
+    "Scope",
+    "State",
+    "TelemetryMsg",
+    "_authenticate",
+    "_close_at_exp",
+    "_db_up",
+    "_edge_json",
+    "_effective_org_roles",
+    "_handle_cfg",
+    "_handle_cmd_resp",
+    "_handle_heartbeat",
+    "_handle_message",
+    "_handle_telemetry",
+    "_mutation_gate",
+    "_scope",
+    "_site_or_404",
+    "_uuid_or_404",
+    "_v2_org",
+    "_v2_scope",
+    "_v2_tag",
+    "_v2_tag_or_404",
+    "app",
+    "create_app",
+    "health_watchdog",
+    "ingest_worker",
+    "lifespan",
+    "new_ingest_counters",
+    "org_tx",
+    "require_authenticated",
+    "require_operator",
+    "require_principal",
+    "require_user",
+    "resolve_role",
+    "setup_logging",
+    "st",
+    "step_up",
+    "v1_operate",
+    "v1_read",
+    "v1_tx",
+]

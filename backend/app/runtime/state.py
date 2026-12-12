@@ -6,7 +6,7 @@ import json
 import logging
 import os
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from uuid import uuid4
 
 from ..alarming.alarms import AlarmEngine
@@ -42,7 +42,7 @@ _LOG_STD = {
 class JsonFormatter(logging.Formatter):
     def format(self, record: logging.LogRecord) -> str:
         obj = {
-            "ts": iso_z(datetime.fromtimestamp(record.created, timezone.utc)),
+            "ts": iso_z(datetime.fromtimestamp(record.created, UTC)),
             "level": record.levelname,
             "logger": record.name,
             "msg": record.getMessage(),

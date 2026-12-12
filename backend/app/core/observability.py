@@ -32,7 +32,13 @@ import time
 import uuid
 from pathlib import Path
 
-from prometheus_client import CONTENT_TYPE_LATEST, REGISTRY, Counter, Histogram, generate_latest
+from prometheus_client import (
+    CONTENT_TYPE_LATEST,
+    REGISTRY,
+    Counter,
+    Histogram,
+    generate_latest,
+)
 from prometheus_client.core import CounterMetricFamily, GaugeMetricFamily
 from starlette.responses import Response
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
@@ -315,7 +321,7 @@ class ObservabilityMiddleware:
                     })
                     await send({"type": "http.response.body",
                                 "body": b"Internal Server Error"})
-                except Exception:  # noqa: BLE001 — client gone; still raise
+                except Exception:  # noqa: BLE001, S110 — client gone; still raise
                     pass
             raise
         finally:
@@ -368,7 +374,7 @@ def alembic_head() -> str | None:
         cfg = Config()
         cfg.set_main_option("script_location", str(_MIGRATIONS_DIR))
         heads = ScriptDirectory.from_config(cfg).get_heads()
-    except Exception:  # noqa: BLE001 — probe failure => not-ready, not crash
+    except Exception:
         log.exception("alembic head probe failed")
         return None
     if len(heads) != 1:

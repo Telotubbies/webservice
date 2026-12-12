@@ -185,7 +185,7 @@ class InsightEngine:
             await asyncio.sleep(config.INSIGHT_PERIOD_S)
             try:
                 await self.evaluate_once()
-            except Exception:  # noqa: BLE001 — one bad pass must not kill the loop
+            except Exception:
                 self.counters["insight_eval_errors"] += 1
                 log.exception("insight evaluation failed")
 
@@ -229,7 +229,7 @@ class InsightEngine:
                                                  tags, tag_events)
                         # only committed tag work
                         events.extend((org_id, e) for e in tag_events)
-                    except Exception:  # noqa: BLE001 — isolate, keep evaluating
+                    except Exception:
                         self.counters["insight_eval_errors"] += 1
                         log.exception("insight evaluation failed for tag %s",
                                       getattr(tag, "v1_name", tag.id))

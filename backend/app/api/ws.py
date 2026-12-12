@@ -27,12 +27,9 @@ async def _close_at_exp(client, exp: float) -> None:
     delay = exp + 30 - time.time()
     if delay <= 0:
         delay = 0.01
-    try:
-        await asyncio.sleep(delay)
-        with contextlib.suppress(Exception):
-            await client.ws.close(code=4401)
-    except asyncio.CancelledError:
-        raise
+    await asyncio.sleep(delay)
+    with contextlib.suppress(Exception):
+        await client.ws.close(code=4401)
 
 
 @router.websocket("/ws")      # v1 compat shim — pins the seeded org's site

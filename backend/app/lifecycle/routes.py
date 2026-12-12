@@ -1,4 +1,5 @@
-﻿"""Lifecycle API (F20): policies, archive manifest, deletion certificates (platform staff)."""
+# ruff: noqa: B008  # FastAPI Depends/Query in route defaults
+"""Lifecycle API (F20): policies, archive manifest, deletion certificates (platform staff)."""
 
 from __future__ import annotations
 

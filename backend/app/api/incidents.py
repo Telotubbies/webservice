@@ -1,22 +1,20 @@
+# ruff: noqa: B008  # FastAPI Depends/Query in route defaults
 """v2 admin API: teams + incidents, plus the AI-inference read. Moved verbatim from main.py."""
 
 from __future__ import annotations
 
-from ..core import config
-from ..alarming import inference
-from ..iam.auth import Principal
-from ..db import audit
-from ..db.util import finite_or_none
-from ..db.util import iso_z
-from fastapi import Depends
-from fastapi import HTTPException
-from fastapi import Request
-from fastapi.responses import Response
-from pydantic import BaseModel
-from pydantic import Field
 from typing import Literal
 from uuid import UUID
+
 import asyncpg
+from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import Response
+from pydantic import BaseModel, Field
+
+from ..alarming import inference
+from ..core import config
+from ..db import audit
+from ..db.util import finite_or_none, iso_z
 from ..deps import (
     _CONFIG,
     _OPERATE,
@@ -27,7 +25,7 @@ from ..deps import (
     require_user,
     st,
 )
-from fastapi import APIRouter
+from ..iam.auth import Principal
 
 router = APIRouter()
 

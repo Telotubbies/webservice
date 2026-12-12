@@ -1,3 +1,4 @@
+# ruff: noqa: B008  # FastAPI Depends/Query in route defaults
 """Plant models: upload a .glb, map its nodes to live equipment, activate it.
 
 Reads are open to any org member; writes need config:write. Mapping never
@@ -23,8 +24,8 @@ from ..datasources.taginput import TagSpec, build_tag
 from ..db import audit
 from ..db.context import tenant_tx
 from ..db.util import iso_z
-from . import glb, storage
 from ..tenancy import plans
+from . import glb, storage
 from .kinds import KINDS, MAX_BINDINGS, clean_params
 
 router = APIRouter()

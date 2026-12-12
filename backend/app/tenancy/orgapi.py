@@ -1,3 +1,4 @@
+# ruff: noqa: B008  # FastAPI Depends/Query in route defaults
 """Tenant-facing org surface (roadmap §5 1.6, §9 5.5, §10 6.2, §12 8.2).
 
 Mounted from main.py next to the other v2 routers. Auth helpers come from
@@ -27,13 +28,13 @@ from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field, field_validator
 
 from ..core import config, jobs
-from ..iam import orgguard
-from . import plans
 from ..datasources import secretbox
 from ..db import audit
 from ..db.context import global_tx, tenant_tx, user_tx
 from ..db.util import iso_z, utcnow
+from ..iam import orgguard
 from ..iam.security import ForbiddenError
+from . import plans
 
 log = logging.getLogger("wds.orgapi")
 router = APIRouter()

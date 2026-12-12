@@ -1,3 +1,4 @@
+# ruff: noqa: B008  # FastAPI Depends/Query in route defaults
 """Storage inventory: what each user uploaded, where it lives, is it in Garage.
 
 Scope (the isolation contract, see docs/security/storage-threat-model.md):
@@ -15,8 +16,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 
-from .core import objstore
-from .core import config
+from .core import config, objstore
 from .db.context import tenant_tx
 from .db.util import iso_z
 from .deps import CONFIG_ROLES, _effective_org_roles

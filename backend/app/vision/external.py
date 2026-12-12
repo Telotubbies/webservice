@@ -1,3 +1,4 @@
+# ruff: noqa: B008  # FastAPI Depends/Query in route defaults
 """External model endpoints (roadmap 9.6): a model of kind='external' calls a
 hosted inference service instead of a file. The API key is sealed with the
 same secretbox the data sources use and is write-only — GET reports has_key.

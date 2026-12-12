@@ -10,6 +10,7 @@ tenant_tx — the seed gets no privileges the API doesn't have.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
 import os
 import uuid
@@ -17,12 +18,10 @@ from pathlib import Path
 
 import yaml
 
-import contextlib
-
 from ..core import config
+from ..datasources.routes import bump_config
 from ..db.context import global_tx, tenant_tx, user_tx
 from ..db.pool import Pools, create_pools
-from ..datasources.routes import bump_config
 from ..edge.dynsec import edge_client_name
 
 log = logging.getLogger("backend.seed")

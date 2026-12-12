@@ -21,8 +21,8 @@ from datetime import datetime
 from ..core import config
 from ..db.context import tenant_tx
 from ..db.pool import create_pools
-from . import concrete
 from ..plant import storage
+from . import concrete
 
 log = logging.getLogger("backend.restore_model")
 
@@ -68,8 +68,10 @@ async def restore(model: dict, parts: list[dict]) -> tuple[int, int]:
 def _main() -> None:
     if config.APP_ENV != "dev":
         raise SystemExit("restore_model is a dev fixture")
-    model = json.loads(open(sys.argv[1], encoding="utf-8").read())
-    parts = json.loads(open(sys.argv[2], encoding="utf-8").read())
+    with open(sys.argv[1], encoding="utf-8") as f:
+        model = json.load(f)
+    with open(sys.argv[2], encoding="utf-8") as f:
+        parts = json.load(f)
     kept, dropped = asyncio.run(restore(model, parts))
     log.info("model restored", extra={"model": model["id"], "parts": kept, "dropped": dropped})
     print(f"restored model {model['id']}: {kept} parts bound, {dropped} dropped")

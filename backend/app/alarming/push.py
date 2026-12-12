@@ -1,3 +1,4 @@
+# ruff: noqa: B008  # FastAPI Depends/Query in route defaults
 """Web Push: subscription API and alarm delivery (spec 2026-10-19 §8).
 
 A member enables push on a device (browser PushManager subscription); the org's

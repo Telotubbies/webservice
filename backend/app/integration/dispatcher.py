@@ -107,6 +107,6 @@ async def dispatch_due(pools, batch: int = 50) -> int:
                             " next_try_at = now() + make_interval(secs => $5) WHERE id=$1",
                             r["id"], attempts, code, err, next_delay(attempts))
                     done += 1
-        except Exception:  # noqa: BLE001 - one org must not stop the pass
+        except Exception:
             log.exception("outbox dispatch failed", extra={"org_id": str(org_id)})
     return done
