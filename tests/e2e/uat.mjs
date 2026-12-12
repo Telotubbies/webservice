@@ -3,6 +3,9 @@
 // is injected over MQTT as `tester`. Hard gates: zero console errors and
 // zero 4xx/5xx responses. Run: node tests/e2e/uat.mjs
 import { execSync } from 'child_process';
+import os from 'os';
+import path from 'path';
+import { fileURLToPath } from 'url';
 
 // Playwright is a dev dependency of whatever project installs it — resolve
 // via PLAYWRIGHT_PATH (absolute path to index.mjs) or the package name.
@@ -14,7 +17,9 @@ const { chromium } = await import(process.env.PLAYWRIGHT_PATH || 'playwright')
     );
   });
 
-const REPO = new URL('../../', import.meta.url).pathname;
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const REPO = path.resolve(__dirname, '../..');
+const COMPOSE_FILE = path.resolve(REPO, 'docker-compose.yml');
 const BASE = 'http://localhost:5173';
 const API = 'http://localhost:8000';
 const results = [];
@@ -32,16 +37,16 @@ const V2 = `v2/${ORG}/${SITE_ID}/${EDGE}`;
 function pub(tag, v, q = 'good') {
   const ts = new Date().toISOString();
   const py = `import paho.mqtt.client as m,json,time,pathlib
-pw=pathlib.Path('${REPO}/infra/secrets/tester_pw').read_text().strip()
+pw=pathlib.Path(${JSON.stringify(path.resolve(REPO, 'infra/secrets/tester_pw'))}).read_text().strip()
 c=m.Client(m.CallbackAPIVersion.VERSION2)
 c.username_pw_set('tester',pw)
-c.tls_set(ca_certs='${REPO}/infra/certs/ca.crt')
+c.tls_set(ca_certs=${JSON.stringify(path.resolve(REPO, 'infra/certs/ca.crt'))})
 c.connect('localhost',8883,10)
 c.loop_start()
 c.publish('${V2}/tele/sort/line1/conv1/${tag}',json.dumps({'v':${JSON.stringify(v)},'q':'${q}','ts':'${ts}'}),qos=1)
 time.sleep(0.6)
 c.loop_stop();c.disconnect()`;
-  execSync(`python3 -c "${py.replace(/"/g, '\\"').replace(/\n/g, '; ')}"`, { cwd: '/tmp' });
+  execSync(`python3 -c "${py.replace(/"/g, '\\"').replace(/\n/g, '; ')}"`, { cwd: os.tmpdir() });
 }
 
 async function getAlarms(state) {
@@ -51,7 +56,7 @@ async function getAlarms(state) {
 
 // --- Phase 1: stop edge so sim doesn't race injected values ---
 console.log('stopping edge-bridge...');
-execSync('docker compose -f /home/supawich/Desktop/webservice/docker-compose.yml stop edge-bridge');
+execSync(`docker compose -f ${JSON.stringify(COMPOSE_FILE)} stop edge-bridge`);
 
 // PW_EXECUTABLE pins a browser path when the default revision isn't
 // installed; otherwise playwright resolves the matching browser itself.
@@ -329,7 +334,7 @@ try {
 
   // edge was stopped for the alarm section; controls are (correctly) gated
   // while the edge is down — restart it and wait for the gate to open
-  execSync('docker compose -f /home/supawich/Desktop/webservice/docker-compose.yml start edge-bridge');
+  execSync(`docker compose -f ${JSON.stringify(COMPOSE_FILE)} start edge-bridge`);
   await sleep(8000);
   await page.click('a.tab[href="/line"]');
   await page.locator('g.equip[data-equipment="motor"]').click();
@@ -606,7 +611,7 @@ try {
   ok('zero 4xx/5xx responses', badResponses.length === 0, badResponses.slice(0, 3).join(' | '));
 
 } finally {
-  execSync('docker compose -f /home/supawich/Desktop/webservice/docker-compose.yml start edge-bridge');
+  execSync(`docker compose -f ${JSON.stringify(COMPOSE_FILE)} start edge-bridge`);
   await browser.close();
 }
 

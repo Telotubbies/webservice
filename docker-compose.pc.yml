@@ -83,6 +83,17 @@ services:
         limits:
           memory: 128M
 
+  backup:
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+
+  model-converter:
+    # Base compose defines top-level mem_limit + cpus; override mem_limit here
+    # so Compose merges cleanly without a cpus vs deploy.resources conflict.
+    mem_limit: 2048M
+
 secrets:
   cloudflare_tunnel_token:
     file: ${SECRETS_DIR:-./infra/secrets}/cloudflare_tunnel_token
