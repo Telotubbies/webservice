@@ -78,3 +78,17 @@ def test_pc_cloudflare_compose_overlay_validates_and_has_no_plaintext_token():
         text=True,
     )
     assert res.returncode == 0, res.stderr
+
+
+def test_default_offline_write_window_is_30s_and_edge_enroll_script_is_valid():
+    from app.vision.rulecfg import _plan_window
+    from edge_bridge.vision.rules import DEFAULT_OFFLINE_WINDOW_S
+
+    assert _plan_window(None) == 30
+    assert _plan_window({}) == 30
+    assert DEFAULT_OFFLINE_WINDOW_S == 30
+
+    script = ROOT / "scripts" / "ops" / "edge-enroll.sh"
+    assert script.is_file()
+    text = script.read_text(encoding="utf-8")
+    assert "MQTT_TRANSPORT" in text and "MQTT_WS_PATH" in text and "ENROLL_CODE" in text

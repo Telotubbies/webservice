@@ -49,7 +49,7 @@ from .track import IoUTracker
 
 log = logging.getLogger("edge_bridge.vision.rules")
 
-DEFAULT_OFFLINE_WINDOW_S = 900          # org default when cfg omits it
+DEFAULT_OFFLINE_WINDOW_S = 30           # org default when cfg omits it (OT fail-safe)
 WRITE_RATE_N = 5                        # mirrors backend RATE_COMMANDS_PER_TAG
 WRITE_RATE_WINDOW_S = 10.0              # mirrors backend RATE_COMMANDS_WINDOW_S
 MIN_REFIRE_S = 1.0                      # per-rule floor between fires

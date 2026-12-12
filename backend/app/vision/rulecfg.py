@@ -188,10 +188,10 @@ def _plan_flag(plan: dict | None, key: str, default: bool) -> bool:
 
 def _plan_window(plan: dict | None) -> int:
     """Org default offline write window (s): plan_limits.offline_write_window_s,
-    default 900, 0 = never write while offline."""
+    default 30 (Cloud-Never-Owns-Safety), 0 = never write while offline."""
     v = (plan or {}).get("offline_write_window_s")
     if isinstance(v, bool) or not isinstance(v, (int, float)):
-        return 900
+        return 30
     return max(0, min(86400, int(v)))
 
 
