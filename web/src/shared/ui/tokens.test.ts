@@ -86,3 +86,17 @@ test('legacy token names keep their values', () => {
   expect(hex('--color-line')).toBe('#dfe3e8');
   expect(hex('--color-danger')).toBe('#b42318');
 });
+
+test('dark-mode semantic tint pairs keep 4.5:1 WCAG AA contrast', () => {
+  expect(contrast(dark['--color-danger'], dark['--color-danger-soft'])).toBeGreaterThanOrEqual(4.5);
+  expect(contrast(dark['--color-caution-ink'], dark['--color-caution-soft'])).toBeGreaterThanOrEqual(4.5);
+  expect(contrast(dark['--color-ok-ink'], dark['--color-ok-soft'])).toBeGreaterThanOrEqual(4.5);
+  expect(contrast(dark['--color-blue-hover'], dark['--color-blue-soft'])).toBeGreaterThanOrEqual(4.5);
+});
+
+test('browser-surface craft floor rules are declared in tokens.css', () => {
+  expect(tokensCss).toContain('accent-color:');
+  expect(tokensCss).toContain('scrollbar-color:');
+  expect(tokensCss).toContain('::selection');
+  expect(tokensCss).toContain('text-underline-offset:');
+});

@@ -45,7 +45,7 @@ export function PageBar({ title, lede, actions, icon, tabs, back, status }: Page
           </NavLink>
         )}
         {icon && <DdIcon name={icon} size={16} className="shrink-0 text-ink-68" />}
-        <h1 className="truncate text-[15px] font-semibold text-ink" title={title}>{title}</h1>
+        <h1 className="truncate text-[15px] font-semibold leading-snug text-ink" title={title}>{title}</h1>
         {status && <span className="flex shrink-0 items-center">{status}</span>}
       </div>
       {tabs && tabs.length > 0 && (
@@ -56,13 +56,13 @@ export function PageBar({ title, lede, actions, icon, tabs, back, status }: Page
           {tabs.map((tb) => (
             <NavLink
               key={tb.to} to={tb.to} end={tb.end}
-              className={({ isActive }) => `flex shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 px-3 text-[13px] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue ${
+              className={({ isActive }) => `flex shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 px-3 text-[13px] transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue ${
                 isActive ? 'border-blue font-semibold text-ink' : 'border-transparent text-ink-68 hover:text-blue'
               }`}
             >
               {tb.label}
               {tb.count != null && (
-                <span className="rounded-[3px] bg-neutral-soft px-1 text-[11px] font-semibold text-ink-muted">{tb.count}</span>
+                <span className="rounded-[3px] bg-neutral-soft px-1.5 text-[11px] font-semibold tabular-nums text-ink-muted">{tb.count}</span>
               )}
             </NavLink>
           ))}
@@ -95,7 +95,7 @@ export function Card({ title, actions, children, pad = true }: {
     <section className="min-w-0 rounded-[5px] border border-line bg-paper shadow-card">
       {title && (
         <header className="flex min-h-9 flex-wrap items-center gap-x-2 border-b border-line px-3 py-1">
-          <h2 className="text-[13px] font-semibold">{title}</h2>
+          <h2 className="text-[13px] font-semibold leading-snug text-ink">{title}</h2>
           <div className="flex-1" />
           {actions}
         </header>

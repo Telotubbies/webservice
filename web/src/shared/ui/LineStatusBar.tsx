@@ -26,11 +26,11 @@ export function LineStatusBar() {
 
   return (
     <div role="status" aria-live="polite" className={`flex flex-wrap items-center gap-x-4 gap-y-1 rounded-[5px] px-4 py-3 ${TONE[verdict]}`}>
-      <span className="flex items-center gap-2 text-[22px] font-bold leading-none md:text-[26px]">
-        <span aria-hidden className="text-[16px]">{GLYPH[verdict]}</span>
+      <span className="flex items-center gap-2 text-[22px] font-bold leading-[1.3] md:text-[26px]">
+        <span aria-hidden className="text-[16px] leading-none">{GLYPH[verdict]}</span>
         {t(`linestatus.${verdict}`)}
       </span>
-      <span className="text-[13px]">
+      <span className="text-[13px] tabular-nums">
         {feedDown ? t('linestatus.feedDown')
           : tv ? t('state.updated', { age: fmtAge(tv.ts, now) }) : t('state.never')}
       </span>
@@ -38,7 +38,7 @@ export function LineStatusBar() {
       {feedDown || !tv ? (
         <span className="text-[13px] font-semibold">{t('linestatus.alarmsUnknown')}</span>
       ) : (
-        <Link to="/alarms" className="flex min-h-11 items-center gap-1 rounded px-1 text-[14px] font-semibold focus-visible:outline-2 focus-visible:outline-blue">
+        <Link to="/alarms" className="flex min-h-11 items-center gap-1.5 rounded px-2 text-[14px] font-semibold tabular-nums hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue">
           {critical.length > 0 && <Icon name="warn" size={14} />}
           {critical.length > 0
             ? t('shell.criticalActive', { count: critical.length, what: critical[0].rule || critical[0].tag })

@@ -80,7 +80,7 @@ export function SavedViews({ page, ignore = TRANSIENT }: { page: string; ignore?
                 <li key={v.name} className="group flex items-center gap-1 px-1">
                   <button
                     type="button"
-                    className={`flex h-8 min-w-0 flex-1 items-center gap-2 rounded px-2 text-left hover:bg-subtle focus-visible:bg-subtle focus-visible:outline-none ${v === active ? 'font-semibold text-blue' : 'text-ink'}`}
+                    className={`flex h-8 min-w-0 flex-1 items-center gap-2 rounded px-2 text-left hover:bg-subtle focus-visible:bg-subtle focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue ${v === active ? 'font-semibold text-blue' : 'text-ink'}`}
                     aria-current={v === active ? 'true' : undefined}
                     onClick={() => {
                       // keep transient params (an open drawer) — replace the rest
@@ -96,7 +96,7 @@ export function SavedViews({ page, ignore = TRANSIENT }: { page: string; ignore?
                   </button>
                   <button
                     type="button"
-                    className="grid h-7 w-7 place-items-center rounded text-ink-46 hover:bg-subtle hover:text-[var(--color-danger)] focus-visible:bg-subtle focus-visible:outline-none"
+                    className="grid h-7 w-7 place-items-center rounded text-ink-46 hover:bg-subtle hover:text-[var(--color-danger)] focus-visible:bg-subtle focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue"
                     aria-label={t('xp.deleteView', { name: v.name })}
                     title={t('views.delete')}
                     onClick={() => remove(v.name)}

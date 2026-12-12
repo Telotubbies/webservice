@@ -135,7 +135,7 @@ export function RunBar({ state, status, labels, onRun, onStep, onPause, onStop, 
       {onStep && <button type="button" className="btn btn-ghost" onClick={onStep} disabled={disabled}><DdIcon name="arrow-right" size={14} />{labels.step}</button>}
       {onPause && <button type="button" className="btn btn-ghost" onClick={onPause} disabled={disabled}><DdIcon name="pause" size={14} />{labels.pause}</button>}
       <button type="button" className="btn btn-ghost text-[var(--color-danger)]" onClick={onStop} disabled={disabled}><DdIcon name="stop" size={14} />{labels.stop}</button>
-      <span className="ml-auto min-w-0 text-[14px] font-semibold text-ink-68" role="status">{status}</span>
+      <span className="ml-auto min-w-0 text-[14px] font-semibold tabular-nums text-ink-68" role="status">{status}</span>
     </div>
   );
 }
@@ -203,7 +203,7 @@ export function IoPanel({ title, tabs, active, onTab, items, onLabel, offLabel, 
             }`}
           >
             {tb.label}
-            {tb.count != null && <span className="ml-1 rounded-[3px] bg-neutral-soft px-1 text-[11px] text-ink-muted">{tb.count}</span>}
+            {tb.count != null && <span className="ml-1 rounded-[3px] bg-neutral-soft px-1 text-[11px] tabular-nums text-ink-muted">{tb.count}</span>}
           </button>
         ))}
       </div>
@@ -281,7 +281,7 @@ export function BottomDock({ label, tabs, active, onTab, collapsed, onToggle, to
               }`}
             >
               {tb.label}
-              {tb.count != null && <span className="ml-1 rounded-[3px] bg-neutral-soft px-1 text-[11px] text-ink-muted">{tb.count}</span>}
+              {tb.count != null && <span className="ml-1 rounded-[3px] bg-neutral-soft px-1 text-[11px] tabular-nums text-ink-muted">{tb.count}</span>}
             </button>
           ))}
         </div>
@@ -303,7 +303,7 @@ export function BottomDock({ label, tabs, active, onTab, collapsed, onToggle, to
         tabIndex={0}
         hidden={collapsed}
         style={{ height }}
-        className="overflow-auto border-t border-line px-3 py-2 text-[14px] leading-relaxed"
+        className="overflow-auto border-t border-line px-3 py-2 text-[14px] leading-relaxed focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue"
       >
         {!collapsed && children}
       </div>
@@ -329,7 +329,7 @@ export function ConnPill({ state, stateLabel, detailLabel }: {
     <span data-conn={state} className={`inline-flex items-center gap-2 rounded-[4px] border px-2 py-1 text-[14px] ${tone}`}>
       {state === 'live' ? <IoDot on /> : <DdIcon name={state === 'stale' ? 'clock' : 'attention-circled'} size={13} />}
       <span className="font-semibold text-ink">{stateLabel}</span>
-      <span className="min-w-0 break-words">{detailLabel}</span>
+      <span className="min-w-0 break-words tabular-nums">{detailLabel}</span>
     </span>
   );
 }
