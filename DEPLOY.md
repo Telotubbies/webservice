@@ -133,7 +133,19 @@ are unchanged (ADR-0002). Afterwards `backend-scheduler` refreshes the 1-minute
 and 1-hour rollups every `ROLLUP_REFRESH_S` seconds (default 60) and creates
 the next three months of partitions at start-up and daily.
 
-## 7. Not covered here
+## 7. Local PC + Cloudflare Tunnel (`docker-compose.pc.yml`)
+
+To host on a local PC without opening router ports:
+
+1. Create a Cloudflare Tunnel pointing `PUBLIC_URL` (e.g. `https://console.example.com`) to `http://web:80`.
+2. Write the tunnel token to `${SECRETS_DIR:-./infra/secrets}/cloudflare_tunnel_token` (`chmod 600`, gitignored).
+3. Boot the 3-process stack + `cloudflared` with PC memory caps:
+   ```bash
+   docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.pc.yml up -d --build
+   ```
+4. Remote `edge-bridge` devices connect through the same tunnel over **MQTT-over-WSS** (`MQTT_TRANSPORT=websockets MQTT_HOST=console.example.com MQTT_PORT=443 MQTT_WS_PATH=/mqtt`); LAN devices can continue using direct TLS `:8883` (`docs/plc-sim-setup.md`).
+
+## 8. Not covered here
 
 Billing, legal pages, and remaining go-live milestones are tracked in
 `docs/PRE-DEPLOY-CHECKLIST.md` and `docs/MASTER-PLAN.md`.

@@ -30,24 +30,24 @@
 
 ---
 
-## Track A — Production Go-Live & Enterprise Cutover
+## Track A — Production Go-Live & Real Plant Operations *(Primary Critical Path)*
 
-### A1. Live Staging Stack Verification (Docker + RabbitMQ + Postgres + Keycloak)
-- [ ] Run `make secrets certs` and boot full 3-process stack: `WDS_PROCESS_ROLE=api docker compose --profile split up -d --build --wait`
+### A1. Local PC + Cloudflare Tunnel & Live 3-Process Staging
+- [ ] Save Cloudflare Tunnel token to `infra/secrets/cloudflare_tunnel_token`, run `make secrets certs`, and boot: `docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.pc.yml up -d --build --wait`
 - [ ] Run live integration & tenancy suites against running containers: `make test-db test-integration test-security`
-- [ ] Verify RabbitMQ quorum queues (`jobs.notify`, `jobs.webhook`, `jobs.integration`, `jobs.model_convert`, `telemetry.ingest`), `wds.events` WS fan-out across 2 `api` replicas, and `wds.dlq` depth = 0
-- [ ] Verify `nginx -t` inside the `web` container and confirm `/metrics`, `/readyz`, `/docs` return `404` on the public origin
+- [ ] Verify RabbitMQ quorum queues (`jobs.notify`, `jobs.webhook`, `jobs.integration`, `jobs.model_convert`, `telemetry.ingest`), `wds.events` WS fan-out, and `wds.dlq` depth = 0
+- [ ] Verify `nginx -t` inside `web`, confirm `/metrics`/`/readyz`/`/docs` return `404`, and verify remote `edge-bridge` connects over `WSS :443 /mqtt` (`MQTT_TRANSPORT=websockets`)
 
-### A2. Production Server & Security Cutover
-- [ ] Provision DNS (`console.<domain>` → HTTPS proxy → `web:80`; `mqtt.<domain>` → TCP `8883`) and TLS certs via `infra/gen-certs.sh` (keep `ca.key` offline)
-- [ ] Generate real prod secrets (`PROD=1 SECRETS_DIR=../files/secrets ./infra/gen-secrets.sh`) and populate `.env` from `.env.prod.example`
-- [ ] Disable `directAccessGrantsEnabled` on Keycloak `wds-web` client (`infra/keycloak-prod/realm-wds.json`)
+### A2. Real PLC Protocol Validation (`docs/plc-sim-setup.md`)
+- [ ] Connect **OpenPLC Runtime** (IEC 61131-3 SoftPLC, `Modbus TCP :502`) via `edge-bridge` and verify live read + MFA step-up command write + audit hash chain
+- [ ] Connect **Prosys OPC UA Simulation Server** or **CODESYS Control Win** (`OPC-UA`) and verify built-in node browsing + tag ingestion
+- [ ] Verify role-gated Modern SCADA UX: `operator`/`viewer` see pure SCADA (9 IT-APM tools hidden); `admin`/`owner` see full IT-APM depth (`traces`, `processes`, `sessions`, `synthetics`, `catalog`, `errors`, `incidents`, `teams`, `assistant`)
+
+### A3. Security Cutover, Backup & Observability
+- [ ] Generate real prod secrets (`PROD=1 SECRETS_DIR=../files/secrets ./infra/gen-secrets.sh`), populate `.env` from `.env.prod.example`, and disable `directAccessGrantsEnabled` on Keycloak `wds-web` (`infra/keycloak-prod/realm-wds.json`)
 - [ ] Run `APP_ENV=prod make secrets-check` and `scripts/ops/deploy-preflight.sh` (must exit 0)
 - [ ] Execute `make backup`, `scripts/ops/restore-drill.sh --yes`, and `make verify-audit`
-
-### A3. Observability & Real OT Validation
-- [ ] Scrape `/metrics` on internal network from Prometheus/Grafana and configure alerts on `wds_mqtt_ingest_dropped_total`, DB pool saturation, and RabbitMQ DLQ > 0
-- [ ] Connect at least one real/emulated PLC (`Modbus TCP` or `OPC-UA` or `S7`) through `edge-bridge` and verify command MFA step-up + audit hash chain
+- [ ] Scrape `/metrics` internally and alert on `wds_mqtt_ingest_dropped_total`, DB pool saturation, and RabbitMQ DLQ > 0
 
 ---
 
