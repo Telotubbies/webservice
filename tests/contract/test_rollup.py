@@ -40,11 +40,22 @@ def test_pick_source(bucket, age_days, want):
 
 
 def test_migration_keeps_rls_and_keeps_partitions_off_limits():
-    sql = (VERSIONS / "0052_history_partitions.sql").read_text(encoding="utf-8")
-    assert "ENABLE ROW LEVEL SECURITY" in sql and "FORCE ROW LEVEL SECURITY" in sql
-    assert "tenant_isolation ON tag_history" in sql
+    sql = (VERSIONS / "0009_rls_grants_constraints.sql").read_text(encoding="utf-8")
+    assert "ALTER TABLE public.tag_history ENABLE ROW LEVEL SECURITY;" in sql
+    assert "ALTER TABLE ONLY public.tag_history FORCE ROW LEVEL SECURITY;" in sql
+    assert "CREATE POLICY tenant_isolation ON public.tag_history" in sql
     # rollups: app role reads only
-    assert "GRANT SELECT ON %I TO wds_app" in sql
+    for r in ("tag_rollup_1m", "tag_rollup_1h"):
+        assert f"GRANT SELECT ON TABLE public.{r} TO wds_app;" in sql
     # partition DDL is behind SECURITY DEFINER functions, not granted to the app
-    assert "REVOKE ALL ON FUNCTION wds_history_drop_before(timestamptz) FROM PUBLIC" in sql
-    assert "GRANT EXECUTE ON FUNCTION wds_history_drop_before(timestamptz) TO wds_system;" in sql
+    fn = "FUNCTION public.wds_history_drop_before(p_cutoff timestamp with time zone)"
+    assert f"REVOKE ALL ON {fn} FROM PUBLIC;" in sql
+    assert f"GRANT ALL ON {fn} TO wds_system;" in sql
+    assert f"ON {fn} TO wds_app" not in sql
+
+
+def test_1m_refresh_is_scoped_by_the_orgs_tags():
+    # without it every org re-reads the whole raw window (O(orgs x rows) per minute)
+    from app.production.rollup import _SQL_1H, _SQL_1M
+    for sql in (_SQL_1M, _SQL_1H):
+        assert "AND tag_id IN (SELECT id FROM tags)" in sql

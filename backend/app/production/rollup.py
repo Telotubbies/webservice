@@ -63,6 +63,9 @@ SELECT org_id, tag_id, date_bin('1 minute', ts, TIMESTAMPTZ '2000-01-01 00:00:00
        max(ts) FILTER (WHERE vn IS NOT NULL AND q = 'good'),
        (count(*) FILTER (WHERE q <> 'good'))::int
   FROM tag_history WHERE ts >= $1 AND ts < $2
+   -- drive the scan from this org's tags (pkey tag_id,ts): a ts-only range is
+   -- read in full for every org and filtered by RLS, O(orgs x rows) per refresh
+   AND tag_id IN (SELECT id FROM tags)
  GROUP BY org_id, tag_id, b
 ON CONFLICT (tag_id, bucket) DO UPDATE
    SET mn = EXCLUDED.mn, mx = EXCLUDED.mx, sm = EXCLUDED.sm, nn = EXCLUDED.nn,
@@ -76,6 +79,7 @@ SELECT org_id, tag_id, date_bin('1 hour', bucket, TIMESTAMPTZ '2000-01-01 00:00:
        (array_agg(lv ORDER BY lts DESC) FILTER (WHERE lv IS NOT NULL))[1],
        max(lts), sum(n_bad)::int
   FROM tag_rollup_1m WHERE bucket >= $1 AND bucket < $2
+   AND tag_id IN (SELECT id FROM tags)  -- same per-org scoping as _SQL_1M
  GROUP BY org_id, tag_id, b
 ON CONFLICT (tag_id, bucket) DO UPDATE
    SET mn = EXCLUDED.mn, mx = EXCLUDED.mx, sm = EXCLUDED.sm, nn = EXCLUDED.nn,
@@ -90,7 +94,10 @@ async def refresh_org(tc, now: datetime, window: timedelta, org_id=None) -> int:
     start = floor_to(now - window, 3600)
     probing = org_id not in _probed
     if probing and not await tc.fetchval("SELECT 1 FROM tag_rollup_1m LIMIT 1"):
-        first = await tc.fetchval("SELECT min(ts) FROM tag_history")
+        # per-tag min via pkey(tag_id, ts); a bare min(ts) under RLS reads every org's rows
+        first = await tc.fetchval(
+            "SELECT min(m) FROM tags t CROSS JOIN LATERAL"
+            " (SELECT min(ts) AS m FROM tag_history h WHERE h.tag_id = t.id) x")
         if first is not None:
             start = min(start, floor_to(first, 3600))
     end = floor_to(now, 60) + timedelta(minutes=1)
