@@ -62,11 +62,15 @@ def test_routes_are_site_scoped():
                     ("POST", base + "/rollback"), ("GET", base + "/captures"), ("PUT", base + "/captures")}
 
 
-def test_migration_0058_has_rls_on_both_tables():
-    sql = (Path(board.__file__).parents[2] / "migrations" / "versions" / "0058_plant_boards.sql").read_text(encoding="utf-8")
+def test_baseline_migrations_have_rls_on_both_board_tables():
+    versions = Path(board.__file__).parents[2] / "migrations" / "versions"
+    tables = (versions / "0006_plant_twin_workspace.sql").read_text(encoding="utf-8")
+    rls = (versions / "0009_rls_grants_constraints.sql").read_text(encoding="utf-8")
     for t in ("plant_boards", "plant_board_captures"):
-        assert f"CREATE TABLE {t}" in sql and f"'{t}'" in sql
-    assert "FORCE ROW LEVEL SECURITY" in sql and "wds_ctx_org()" in sql
+        assert f"CREATE TABLE public.{t} (" in tables
+        assert f"ALTER TABLE ONLY public.{t} FORCE ROW LEVEL SECURITY;" in rls
+        assert f"ALTER TABLE public.{t} ENABLE ROW LEVEL SECURITY;" in rls
+        assert f"CREATE POLICY tenant_isolation ON public.{t} USING ((org_id = public.wds_ctx_org()))" in rls
 
 
 def test_rollback_never_deletes_the_draft():
