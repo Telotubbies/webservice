@@ -11,7 +11,7 @@ import { live } from '../../lib/live';
 import { useStore } from '../../lib/hooks';
 import { canAdmin, useRole } from '../../app/session';
 import { PageBar, Card } from '../../shared/ui/Page';
-import { ErrorState, Skeleton } from '../../shared/ui/Feedback';
+import { DemoNotice, ErrorState, Skeleton, StaleNotice } from '../../shared/ui/Feedback';
 import { Icon } from '../../shared/ui/Icon';
 import type { LineSceneView, PlanImage, PlanKind, XrayMode } from './scene';
 import { PartPanel } from './PartPanel';
@@ -40,6 +40,10 @@ export function Line3DPage() {
   const [q, setQ] = useState('');
   const [plans, setPlans] = useState<Partial<Record<PlanKind, PlanImage>>>({});
   const ver = useStore(() => live.version);
+  const ws = useStore(() => live.ws);
+  useStore(() => live.alarmRev);
+  const openAlarms = live.alarms.filter((a) => a.state !== 'cleared');
+  const hasCritical = openAlarms.some((a) => a.severity === 'critical');
   // ?part=<label> (the board's control link) selects that part so its panel and control sheet open
   const [params] = useSearchParams();
   const wanted = params.get('part');
@@ -131,44 +135,49 @@ export function Line3DPage() {
             <div className="flex overflow-hidden rounded border border-line" role="group" aria-label={t('plant.view')}>
               {(['3d', 'hmi', 'board', 'top', 'front'] as Mode[]).map((m) => (
                 <button key={m} type="button" aria-pressed={mode === m} onClick={() => setMode(m)}
-                  className={`h-7 px-2.5 text-[11px] font-semibold ${mode === m ? 'bg-info-soft text-blue' : 'text-ink-68 hover:bg-subtle'}`}>
+                  className={`min-h-11 px-2.5 text-[11px] font-semibold md:min-h-0 md:h-7 ${mode === m ? 'bg-info-soft text-blue' : 'text-ink-68 hover:bg-subtle'}`}>
                   {m === 'board' ? t('board.mode') : t(`plant.mode.${m}`)}
                 </button>
               ))}
             </div>
             <button type="button" aria-pressed={xray !== 'off'} disabled={mode !== '3d'}
-              className={`btn btn-sm ${xray !== 'off' ? '' : 'btn-ghost'}`}
+              className={`btn btn-sm min-h-11 md:min-h-0 ${xray !== 'off' ? '' : 'btn-ghost'}`}
               onClick={() => setXray((m) => (m === 'off' ? 'all' : 'off'))}>
               {t('plant.editor.xray')}
             </button>
-            <button type="button" className="btn btn-sm btn-ghost" disabled={mode !== '3d' || sel === null}
+            <button type="button" className="btn btn-sm btn-ghost min-h-11 md:min-h-0" disabled={mode !== '3d' || sel === null}
               onClick={() => viewRef.current?.focus(sel)}>
               {t('plant.editor.zoom')}
             </button>
-            <button type="button" aria-pressed={isolated !== null} className={`btn btn-sm ${isolated !== null ? '' : 'btn-ghost'}`}
+            <button type="button" aria-pressed={isolated !== null} className={`btn btn-sm min-h-11 md:min-h-0 ${isolated !== null ? '' : 'btn-ghost'}`}
               disabled={mode !== '3d' || (sel === null && isolated === null)}
               onClick={() => setIsolated((c) => (c !== null ? null : sel))}>
               {isolated !== null ? t('plant.editor.showAll') : t('plant.editor.isolate')}
             </button>
-            <button className="btn btn-sm btn-ghost" onClick={() => viewRef.current?.resetView()} disabled={mode !== '3d'}>
+            <button type="button" className="btn btn-sm btn-ghost min-h-11 md:min-h-0" onClick={() => viewRef.current?.resetView()} disabled={mode !== '3d'}>
               <Icon name="refresh" size={13} /> {t('line3d.resetView')}
             </button>
             {canAdmin(role) && (
-              <Link to="/line3d/map" className="btn btn-sm">
+              <Link to="/setup/model" className="btn btn-sm min-h-11 md:min-h-0">
                 <Icon name="tag" size={13} /> {t('plant.editMapping')}
               </Link>
             )}
           </div>
         }
       />
-      {src.status === 'ready' && !src.model && (
-        <p className="mx-4 mt-3 rounded border border-line bg-subtle px-3 py-2 text-[12px] text-ink-68">
-          {t('plant.demoBanner')}
-        </p>
+      {((src.status === 'ready' && !src.model) || ws === 'closed' || ws === 'reconnecting') && (
+        <div className="space-y-2 px-4 pt-3">
+          {src.status === 'ready' && !src.model && (
+            <DemoNotice>{t('plant.demoBanner')}</DemoNotice>
+          )}
+          {(ws === 'closed' || ws === 'reconnecting') && (
+            <StaleNotice>{ws === 'closed' ? t('ui.linkOffline') : t('ui.linkReconnecting')}</StaleNotice>
+          )}
+        </div>
       )}
       {mode === 'board' && src.status === 'ready' && <BoardPage src={src} />}
-      <div className={`flex h-[calc(100svh-88px)] gap-3 p-4 ${mode === 'board' ? 'hidden' : ''}`}>
-        <div className="relative h-full min-w-0 flex-1 overflow-hidden rounded-[5px] border border-line bg-paper shadow-card">
+      <div className={`flex flex-col gap-3 p-4 lg:h-[calc(100svh-88px)] lg:flex-row ${mode === 'board' ? 'hidden' : ''}`}>
+        <div className="relative min-h-[360px] flex-1 overflow-hidden rounded-[5px] border border-line bg-paper shadow-card lg:h-full lg:min-h-0 lg:min-w-0">
           {failed ? (
             <ErrorState onRetry={() => { setFail(false); setReady(false); src.reload(); }} />
           ) : (
@@ -191,37 +200,63 @@ export function Line3DPage() {
                 <PlanView kind={mode} img={plans[mode]!} view={sceneView} parts={src.parts} sel={sel} onSelect={setSel} />
               )}
               {mode === '3d' && (
-                <p className="pointer-events-none absolute bottom-2 left-3 text-[11px] text-ink-46">{t('line3d.selectHint')}</p>
+                <p className="pointer-events-none absolute bottom-2 left-3 rounded bg-paper/85 px-2 py-0.5 text-[11px] text-ink-68">{t('line3d.selectHint')}</p>
               )}
             </>
           )}
         </div>
-        <div className="w-[340px] shrink-0 overflow-auto">
-        <Card title={part ? part.label : t('faceplate.title')}>
-          {/* canvas picking is pointer-only — this list is the keyboard path to
-              the same selection (and the cage highlight) */}
-          <input type="search" className="input mb-2 w-full text-[12px]" value={q} onChange={(e) => setQ(e.target.value)}
-            placeholder={t('plant.search')} aria-label={t('plant.search')} />
-          <ul className="mb-3 flex max-h-56 flex-wrap gap-1 overflow-auto" aria-label={t('palette.equipment')}>
-            {/* natural order (Belt conveyor 2 before 10) so numbered equipment reads as one run */}
-            {src.parts.map((p, i) => ({ p, i })).filter(({ p }) => !q || `${p.label} ${src.kinds[p.kind]?.label ?? p.kind}`.toLowerCase().includes(q.toLowerCase()))
-              .sort((x, y) => x.p.label.localeCompare(y.p.label, undefined, { numeric: true })).map(({ p, i }) => (
-              <li key={`${p.label}-${i}`}>
-                <button
-                  type="button"
-                  aria-pressed={sel === String(i)}
-                  onClick={() => setSel(sel === String(i) ? null : String(i))}
-                  className={`h-6 rounded border px-2 text-[11px] font-semibold focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-blue ${
-                    sel === String(i) ? 'border-blue bg-info-soft text-blue' : 'border-line text-ink-68 hover:bg-subtle'
-                  }`}
-                >
-                  {p.label}
-                </button>
-              </li>
-            ))}
-          </ul>
-          {part ? <PartPanel part={part} kind={src.kinds[part.kind]} /> : <p className="text-[12px] text-ink-46">{t('line.selectHint')}</p>}
-        </Card>
+        <div className="flex w-full shrink-0 flex-col gap-3 overflow-auto lg:w-[340px]">
+          <Card title={part ? part.label : t('faceplate.title')}>
+            {/* canvas picking is pointer-only — this list is the keyboard path to
+                the same selection (and the cage highlight) */}
+            <input type="search" className="input mb-2 h-11 w-full text-[12px] md:h-7" value={q} onChange={(e) => setQ(e.target.value)}
+              placeholder={t('plant.search')} aria-label={t('plant.search')} />
+            <ul className="mb-3 flex max-h-56 flex-wrap gap-1 overflow-auto" aria-label={t('palette.equipment')}>
+              {/* natural order (Belt conveyor 2 before 10) so numbered equipment reads as one run */}
+              {src.parts.map((p, i) => ({ p, i })).filter(({ p }) => !q || `${p.label} ${src.kinds[p.kind]?.label ?? p.kind}`.toLowerCase().includes(q.toLowerCase()))
+                .sort((x, y) => x.p.label.localeCompare(y.p.label, undefined, { numeric: true })).map(({ p, i }) => (
+                <li key={`${p.label}-${i}`}>
+                  <button
+                    type="button"
+                    aria-pressed={sel === String(i)}
+                    onClick={() => setSel(sel === String(i) ? null : String(i))}
+                    className={`min-h-11 rounded border px-2 text-[11px] font-semibold focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-blue md:min-h-0 md:h-6 ${
+                      sel === String(i) ? 'border-blue bg-info-soft text-blue' : 'border-line text-ink-68 hover:bg-subtle'
+                    }`}
+                  >
+                    {p.label}
+                  </button>
+                </li>
+              ))}
+            </ul>
+            {part ? <PartPanel part={part} kind={src.kinds[part.kind]} /> : <p className="text-[12px] text-ink-46">{t('line.selectHint')}</p>}
+          </Card>
+          <nav
+            aria-label={t('nav.grpPlant')}
+            className="grid grid-cols-2 gap-1.5 rounded-[5px] border border-line bg-paper p-2 shadow-card"
+          >
+            <Link to="/overview" className="inline-flex min-h-11 items-center gap-1.5 rounded border border-line bg-subtle px-2.5 text-[12px] font-medium text-ink-68 hover:bg-info-soft hover:text-blue md:min-h-8">
+              <Icon name="overview" size={14} /> {t('nav.overview')}
+            </Link>
+            <Link to="/live" className="inline-flex min-h-11 items-center gap-1.5 rounded border border-line bg-subtle px-2.5 text-[12px] font-medium text-ink-68 hover:bg-info-soft hover:text-blue md:min-h-8">
+              <Icon name="line" size={14} /> {t('nav.live')}
+            </Link>
+            <Link to="/vision/events" className="inline-flex min-h-11 items-center gap-1.5 rounded border border-line bg-subtle px-2.5 text-[12px] font-medium text-ink-68 hover:bg-info-soft hover:text-blue md:min-h-8">
+              <Icon name="sparkle" size={14} /> {t('nav.visionEvents')}
+            </Link>
+            <Link to="/alarms" className="inline-flex min-h-11 items-center justify-between gap-1.5 rounded border border-line bg-subtle px-2.5 text-[12px] font-medium text-ink-68 hover:bg-info-soft hover:text-blue md:min-h-8">
+              <span className="inline-flex items-center gap-1.5">
+                <Icon name="alarm" size={14} /> {t('nav.alarms')}
+              </span>
+              {openAlarms.length > 0 && (
+                <span className={`rounded px-1.5 py-0.5 text-[11px] font-semibold tabular-nums ${
+                  hasCritical ? 'bg-danger-soft text-danger' : 'bg-caution-soft text-caution-ink'
+                }`}>
+                  {openAlarms.length}
+                </span>
+              )}
+            </Link>
+          </nav>
         </div>
       </div>
     </>
