@@ -17,7 +17,7 @@ import { enabled } from '../lib/features';
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
-export interface NavItem { to: string; key: string; icon: NavIcon; badge?: 'new'; flag?: string }
+export interface NavItem { to: string; key: string; icon: NavIcon; badge?: 'new'; flag?: string; adminOnly?: boolean }
 
 /** Flyout sub-section: a bold title (with optional NEW badge), a left column
  *  of items, an optional right column of secondary links, and a blue
@@ -59,8 +59,8 @@ const MONITORS: NavItem[] = [
   { to: '/slos', key: 'nav.slos', icon: 'status-page' },
 ];
 const INCIDENTS: NavItem[] = [
-  { to: '/incidents', key: 'nav.incidents', icon: 'incidents', flag: 'incidents' },
-  { to: '/teams', key: 'nav.teams', icon: 'on-call', flag: 'teams' },
+  { to: '/incidents', key: 'nav.incidents', icon: 'incidents', flag: 'incidents', adminOnly: true },
+  { to: '/teams', key: 'nav.teams', icon: 'on-call', flag: 'teams', adminOnly: true },
 ];
 const DATA: NavItem[] = [
   { to: '/logs', key: 'nav.logs', icon: 'log-pipelines' },
@@ -71,13 +71,13 @@ const DATA: NavItem[] = [
   { to: '/integration/erp', key: 'nav.erpImport', icon: 'database' },
   { to: '/lifecycle', key: 'nav.lifecycle', icon: 'database' },
   { to: '/security/ai-arming', key: 'nav.aiArming', icon: 'shield' },
-  { to: '/traces', key: 'nav.traces', icon: 'service-map', flag: 'traces' },
-  { to: '/processes', key: 'nav.processes', icon: 'container', flag: 'processes' },
+  { to: '/traces', key: 'nav.traces', icon: 'service-map', flag: 'traces', adminOnly: true },
+  { to: '/processes', key: 'nav.processes', icon: 'container', flag: 'processes', adminOnly: true },
 ];
 const EXPERIENCE: NavItem[] = [
-  { to: '/sessions', key: 'nav.sessions', icon: 'user', flag: 'sessions' },
-  { to: '/synthetics', key: 'nav.synthetics', icon: 'multi-heartbeat', flag: 'synthetics' },
-  { to: '/catalog', key: 'nav.catalog', icon: 'books', flag: 'catalog' },
+  { to: '/sessions', key: 'nav.sessions', icon: 'user', flag: 'sessions', adminOnly: true },
+  { to: '/synthetics', key: 'nav.synthetics', icon: 'multi-heartbeat', flag: 'synthetics', adminOnly: true },
+  { to: '/catalog', key: 'nav.catalog', icon: 'books', flag: 'catalog', adminOnly: true },
 ];
 const SECURITY: NavItem[] = [
   { to: '/security', key: 'nav.secPosture', icon: 'security-monitoring' },
@@ -88,8 +88,8 @@ const SECURITY: NavItem[] = [
 ];
 const INTELLIGENCE: NavItem[] = [
   { to: '/insights', key: 'nav.insights', icon: 'ai-search' },
-  { to: '/errors', key: 'nav.errors', icon: 'error-tracking', flag: 'errors' },
-  { to: '/assistant', key: 'nav.assistant', icon: 'comment', flag: 'assistant' },
+  { to: '/errors', key: 'nav.errors', icon: 'error-tracking', flag: 'errors', adminOnly: true },
+  { to: '/assistant', key: 'nav.assistant', icon: 'comment', flag: 'assistant', adminOnly: true },
 ];
 
 const ALL_NAV: NavGroup[] = [
@@ -205,6 +205,29 @@ export const NAV: NavGroup[] = ALL_NAV.map((g) => ({
   items: keep(g.items)!,
   sections: g.sections?.map((s) => ({ ...s, items: keep(s.items)!, secondary: keep(s.secondary), action: enabled(s.action?.flag) ? s.action : undefined })).filter((s) => s.items.length),
 })).filter((g) => g.items.length);
+
+const isItAdmin = (role: string) => role === 'admin' || role === 'owner';
+
+/** Filter NAV by role: operators/viewers see pure Modern SCADA; IT/Admin roles
+ *  (`admin` | `owner`) also see the 9 IT-APM observability items. */
+export function navForRole(role: string, showAdmin: boolean, groups: NavGroup[] = NAV): NavGroup[] {
+  const allowItApm = isItAdmin(role);
+  const keepItem = (i: NavItem) => allowItApm || !i.adminOnly;
+  return groups
+    .filter((g) => !g.gated || showAdmin)
+    .map((g) => ({
+      ...g,
+      items: g.items.filter(keepItem),
+      sections: g.sections
+        ?.map((s) => ({
+          ...s,
+          items: s.items.filter(keepItem),
+          secondary: s.secondary?.filter(keepItem),
+        }))
+        .filter((s) => s.items.length || (s.secondary && s.secondary.length)),
+    }))
+    .filter((g) => g.items.length);
+}
 
 /** How much of `pathname` an item's route covers (0 = no match). Segment
  *  boundaries only, so /alarms never claims /alarmsx. */

@@ -14,7 +14,7 @@ import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import '../features/guide/i18n';
 import { InstallHint, MobileNav, OfflineBanner } from '../features/mobile/MobileChrome';
 import { loadOrgPolicy } from '../lib/policy';
-import { CLUSTER_LABEL, NAV, activeGroup, type NavGroup, type NavItem, type NavSection } from './nav';
+import { CLUSTER_LABEL, activeGroup, navForRole, type NavGroup, type NavItem, type NavSection } from './nav';
 import { enabled } from '../lib/features';
 import { normSeverity } from '../shared/ui/Status';
 import { Palette } from './Palette';
@@ -723,7 +723,8 @@ export function Shell() {
     return !c;
   });
   const { pathname } = useLocation();
-  const groups = NAV.filter((g) => !g.gated || showAdmin);
+  const role = useRole();
+  const groups = navForRole(role, showAdmin);
   const current = activeGroup(pathname, groups);
   const { orgId } = useAdminOrg();
   useEffect(() => { if (orgId) void loadOrgPolicy(orgId); }, [orgId]);

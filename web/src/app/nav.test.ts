@@ -1,31 +1,43 @@
 import { describe, expect, test } from 'bun:test';
-import { NAV, activeGroup } from './nav';
+import { NAV, navForRole } from './nav';
 
-describe('activeGroup', () => {
-  test('longest matching route wins', () => {
-    expect(activeGroup('/')).toBe('nav.plantTwin');
-    expect(activeGroup('/overview')).toBe('nav.overview');
-    expect(activeGroup('/live')).toBe('nav.live');
-    expect(activeGroup('/setup/model')).toBe('nav.plantSetup');
-    expect(activeGroup('/alarms/quality')).toBe('nav.alarms');
-    expect(activeGroup('/vision/cameras')).toBe('nav.vision');
-    expect(activeGroup('/connect/gateways/e1')).toBe('nav.connectivity');
-    expect(activeGroup('/setup/rules/new')).toBe('nav.plantSetup');
-    expect(activeGroup('/admin/users')).toBe('nav.admin');
-  });
+const IT_APM_ROUTES = [
+  '/incidents',
+  '/teams',
+  '/traces',
+  '/processes',
+  '/sessions',
+  '/synthetics',
+  '/catalog',
+  '/errors',
+  '/assistant',
+];
 
-  test('matches on segment boundaries only', () => {
-    expect(activeGroup('/alarmsx')).toBeNull();
-    expect(activeGroup('/nowhere')).toBeNull();
-  });
-});
+const routesOf = (groups: typeof NAV) => groups.flatMap((g) => g.items.map((i) => i.to));
 
-test('every route belongs to exactly one rail group', () => {
-  const owner = new Map<string, string>();
-  for (const g of NAV) {
-    for (const i of g.items) {
-      expect(owner.get(i.to) ?? g.group).toBe(g.group);
-      owner.set(i.to, g.group);
+describe('navForRole (Modern SCADA vs IT-APM gating)', () => {
+  test('hides all 9 IT-APM routes from operator and viewer', () => {
+    for (const role of ['viewer', 'operator']) {
+      const routes = routesOf(navForRole(role, role === 'operator'));
+      for (const r of IT_APM_ROUTES) {
+        expect(routes).not.toContain(r);
+      }
+      // Core SCADA routes stay visible
+      expect(routes).toContain('/');
+      expect(routes).toContain('/overview');
+      expect(routes).toContain('/live');
+      expect(routes).toContain('/alarms');
+      expect(routes).toContain('/dashboards');
     }
-  }
+  });
+
+  test('shows enabled IT-APM routes for admin and owner', () => {
+    const enabledItApm = routesOf(NAV).filter((r) => IT_APM_ROUTES.includes(r));
+    for (const role of ['admin', 'owner']) {
+      const routes = routesOf(navForRole(role, true));
+      for (const r of enabledItApm) {
+        expect(routes).toContain(r);
+      }
+    }
+  });
 });

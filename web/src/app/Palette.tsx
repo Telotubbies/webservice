@@ -6,7 +6,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
-import { NAV } from './nav';
+import { navForRole } from './nav';
 import { live } from '../lib/live';
 import { DdIcon } from '../shared/ui/DdIcon';
 import type { DdIconName } from '../shared/ui/ddicons';
@@ -55,7 +55,7 @@ export function Palette() {
   const entries = useMemo<Entry[]>(() => {
     const GROUP = { navigate: t('palette.pages'), action: t('palette.actions'), equipment: t('palette.equipment') };
     const cmds: Entry[] = paletteCommands({
-      nav: NAV, role, showAdmin, alarms: openAlarms, equipment,
+      nav: navForRole(role, showAdmin), role, showAdmin, alarms: openAlarms, equipment,
       navigate, selectEquipment: select,
       ackVisible: () => {
         void ackMany(active).then((r) => toast({ tone: r.failed ? 'warn' : 'ok', text: `${t('palette.ackVisible')}: ${r.ok}${r.failed ? ` / ✕ ${r.failed}` : ''}` }));
