@@ -61,7 +61,7 @@ def _bootstrap_fingerprint() -> str:
 
 def load_tag_specs(path: str | None = None) -> list[dict]:
     cfg = Path(path or os.environ.get("TAGS_CONFIG") or BASE.parent / "edge-bridge" / "tags.yaml")
-    data = yaml.safe_load(cfg.read_text()) or {}
+    data = yaml.safe_load(cfg.read_text(encoding="utf-8")) or {}
     specs = []
     for dotted, spec in ((data.get("sim") or {}).get("tags") or {}).items():
         is_bool = spec.get("unit") == "bool" or isinstance(spec.get("initial"), bool)
@@ -86,7 +86,7 @@ _OP_KIND = {">": "hi", ">=": "hi", "<": "lo", "<=": "lo"}
 
 def load_rule_specs(path: str | None = None) -> list[dict]:
     cfg = Path(path or os.environ.get("ALARM_RULES_CONFIG") or BASE / "alarm_rules.yaml")
-    data = yaml.safe_load(cfg.read_text()) or {}
+    data = yaml.safe_load(cfg.read_text(encoding="utf-8")) or {}
     out = []
     for r in data.get("rules") or []:
         op, threshold = r["condition"].replace("value", "").split()
@@ -97,7 +97,7 @@ def load_rule_specs(path: str | None = None) -> list[dict]:
             raise ValueError(f"rule tag {r['tag']!r} is not under site {config.V1_SITE_CODE}")
         out.append({"name": r["name"], "path": r["tag"][len(site_prefix):].replace(".", "/"),
                     "kind": _OP_KIND[op], "threshold": float(threshold),
-                    "severity": r["severity"]})
+                    "severity": r["severity"], "deadband": float(r.get("deadband", 0))})
     return out
 
 
@@ -201,11 +201,11 @@ async def _seed_site(tc, org, site, edge) -> None:
         if tag_id is None:
             raise ValueError(f"alarm rule {r['name']} references unknown tag {r['path']}")
         await tc.execute(
-            "INSERT INTO alarm_rules(org_id, tag_id, name, kind, threshold, severity)"
-            " VALUES ($1,$2,$3,$4,$5,$6)"
+            "INSERT INTO alarm_rules(org_id, tag_id, name, kind, threshold, severity, deadband)"
+            " VALUES ($1,$2,$3,$4,$5,$6,$7)"
             " ON CONFLICT (org_id, tag_id, name) DO UPDATE SET kind=excluded.kind,"
-            "  threshold=excluded.threshold, severity=excluded.severity",
-            org, tag_id, r["name"], r["kind"], r["threshold"], r["severity"])
+            "  threshold=excluded.threshold, severity=excluded.severity, deadband=excluded.deadband",
+            org, tag_id, r["name"], r["kind"], r["threshold"], r["severity"], r["deadband"])
 
 
 BATCH_SOURCE = "Batching plant (sim)"

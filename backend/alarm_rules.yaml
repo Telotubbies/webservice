@@ -4,12 +4,14 @@
 #
 # Fields: name (unique per tag), tag (full UNS path), condition
 # ("value <op> <threshold>", op ∈ > >= < <= == !=), severity
-# (info|warning|critical).
+# (info|warning|critical), optional deadband (clears at threshold -/+ deadband;
+# ISA-18.2: without one a noisy value at the limit chatters raise/clear).
 rules:
   - name: conv1_overtemp
     tag: plant1.sort.line1.conv1.temp_c
     condition: "value > 80"
     severity: critical
+    deadband: 2
 
   # --- Centrale a Beton (concrete batching plant, area `batch`) ----------------
   # Boolean switches alarm on `value > 0.5`. Thresholds sit outside the normal
