@@ -71,7 +71,7 @@
 .cs-noise {
   position: fixed; inset: 0; z-index: 0; pointer-events: none;
   opacity: var(--hx-noise-op); mix-blend-mode: var(--hx-noise-blend);
-  background-image: url("/cs/noise.webp");
+  background-image: url("/graphics/noise.webp");
   background-size: 512px 512px;
 }
 
