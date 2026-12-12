@@ -131,12 +131,15 @@ def _provision_users() -> dict[str, str]:
         return _admin_req(
             "GET", f"{users_url}?username={urllib.parse.quote(username)}&exact=true", tok)
 
-    # the realm JSON is only imported on a fresh volume — create the local
-    # admin through the API so an existing Keycloak picks it up too
-    if not find(DEV_ADMIN):
-        _admin_req("POST", users_url, tok, {
-            "username": DEV_ADMIN, "email": DEV_ADMIN_EMAIL, "emailVerified": True,
-            "enabled": True, "firstName": "Plant", "lastName": "Demo" if CONCRETE else "Admin"})
+    # the realm JSON is only imported on a fresh volume (and a concrete seed
+    # deletes the realm users) — recreate any missing seed user via the API
+    for username in USERS:
+        if not find(username):
+            _admin_req("POST", users_url, tok, {
+                "username": username, "emailVerified": True, "enabled": True,
+                "email": DEV_ADMIN_EMAIL if username == DEV_ADMIN else username,
+                "firstName": "Plant" if username == DEV_ADMIN else "Demo",
+                "lastName": "Demo" if CONCRETE else "Admin" if username == DEV_ADMIN else username.split("@")[0].title()})
     if CONCRETE:
         for u in _admin_req("GET", f"{users_url}?max=500", tok) or []:
             if u["username"] not in USERS:
