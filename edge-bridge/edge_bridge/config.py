@@ -35,6 +35,8 @@ def _file_or_none(path: str | None) -> str | None:
 class Config:
     mqtt_host: str = "localhost"
     mqtt_port: int = 8883                      # TLS listener (doc 17 §2)
+    mqtt_transport: str = "tcp"                # "tcp" (8883 TLS) | "websockets" (443 WSS via /mqtt)
+    mqtt_ws_path: str = "/mqtt"                # WebSocket path when mqtt_transport == "websockets"
     mqtt_user: str | None = None               # edge-{edge_id}-v{n}
     mqtt_password: str | None = None
     mqtt_user_file: str | None = None
@@ -78,6 +80,8 @@ class Config:
         return cls(
             mqtt_host=os.getenv("MQTT_HOST", "localhost"),
             mqtt_port=int(os.getenv("MQTT_PORT", "8883")),
+            mqtt_transport=os.getenv("MQTT_TRANSPORT", "tcp").strip().lower() or "tcp",
+            mqtt_ws_path=os.getenv("MQTT_WS_PATH", "/mqtt").strip() or "/mqtt",
             mqtt_user=os.getenv("MQTT_USER") or None,
             mqtt_password=os.getenv("MQTT_PASSWORD") or None,
             mqtt_user_file=os.getenv("MQTT_USERNAME_FILE") or None,

@@ -114,6 +114,8 @@ def main() -> int:
         client_id=f"edge-{cfg.edge_id}",
         cred_provider=cfg.credentials,
         ca_file=cfg.mqtt_ca_file,
+        transport=cfg.mqtt_transport,
+        ws_path=cfg.mqtt_ws_path,
         # If we vanish ungracefully, the broker tells the world we're down —
         # without this, silence is indistinguishable from "all good".
         will_topic=cfg.hb_topic,

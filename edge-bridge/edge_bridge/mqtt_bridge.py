@@ -67,21 +67,30 @@ class MqttBridge:
                  cred_provider: Callable[[], tuple[str | None, str | None]] | None = None,
                  ca_file: str | None = None,
                  will_topic: str | None = None, will_payload: str | None = None,
-                 spool: TelemetrySpool | None = None):
+                 spool: TelemetrySpool | None = None,
+                 transport: str = "tcp", ws_path: str = "/mqtt"):
+        if transport not in ("tcp", "websockets"):
+            raise ValueError(f"unsupported mqtt transport: {transport!r}")
         self._host = host
         self._port = port
         self._cred_provider = cred_provider
         self._client = mqtt.Client(
             mqtt.CallbackAPIVersion.VERSION2,
             client_id=client_id,
+            transport=transport,
             reconnect_on_failure=False,  # supervisor owns reconnect policy
         )
+        if transport == "websockets":
+            self._client.ws_set_options(path=ws_path)
         if cred_provider is not None:
             user, pw = cred_provider()
             if user:
                 self._client.username_pw_set(user, pw)
         if ca_file:
             self._client.tls_set(ca_certs=ca_file)
+        elif transport == "websockets" and port == 443:
+            # Public WSS (e.g. Cloudflare Tunnel) verifies against system CAs
+            self._client.tls_set()
         if will_topic and will_payload:
             # LWT: broker publishes a down-heartbeat if we drop ungracefully.
             self._client.will_set(will_topic, payload=will_payload,

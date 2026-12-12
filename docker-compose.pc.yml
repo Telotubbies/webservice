@@ -1,0 +1,88 @@
+# Local PC + Cloudflare Tunnel overlay — stack on top of base + prod:
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.pc.yml up -d --build
+#
+# Prerequisites:
+# 1. Create a Cloudflare Tunnel in Zero Trust -> Networks -> Tunnels pointing
+#    your public hostname (PUBLIC_URL, e.g. https://console.example.com) to
+#    service http://web:80 (both Web/API/WS/Keycloak AND MQTT-over-WSS /mqtt
+#    ride port 443 through this single tunnel).
+# 2. Save the tunnel token into ${SECRETS_DIR:-./infra/secrets}/cloudflare_tunnel_token
+#    (chmod 600, gitignored — never pass the token in plain env).
+
+services:
+  cloudflared:
+    image: cloudflare/cloudflared:2025.2.1
+    restart: unless-stopped
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - 'exec cloudflared tunnel --no-autoupdate run --token "$$(tr -d "\r\n" < /run/secrets/cloudflare_tunnel_token)"'
+    secrets:
+      - cloudflare_tunnel_token
+    depends_on:
+      web:
+        condition: service_healthy
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    deploy:
+      resources:
+        limits:
+          memory: 128M
+
+  postgres:
+    deploy:
+      resources:
+        limits:
+          memory: 1024M
+
+  keycloak:
+    deploy:
+      resources:
+        limits:
+          memory: 768M
+
+  rabbitmq:
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
+  mosquitto:
+    deploy:
+      resources:
+        limits:
+          memory: 128M
+
+  backend:
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
+  backend-worker:
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
+  backend-scheduler:
+    deploy:
+      resources:
+        limits:
+          memory: 384M
+
+  web:
+    # Keep loopback :5173 available on the PC host for local diagnostics while
+    # Cloudflare Tunnel handles all public HTTPS traffic on http://web:80.
+    ports:
+      - "127.0.0.1:5173:80"
+    deploy:
+      resources:
+        limits:
+          memory: 128M
+
+secrets:
+  cloudflare_tunnel_token:
+    file: ${SECRETS_DIR:-./infra/secrets}/cloudflare_tunnel_token
