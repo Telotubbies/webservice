@@ -1,5 +1,5 @@
 // Dev-only strings for the console v6 kit gallery (/dev/ui). Kept in a
-// feature bundle so scripts/check-i18n.mjs compares EN and TH key by key.
+// feature bundle so scripts/checks/check-i18n.mjs compares EN and TH key by key.
 
 import i18n from '../../lib/i18n';
 

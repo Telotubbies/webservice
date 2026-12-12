@@ -4,18 +4,18 @@
 // so light/dark parity is a token swap, never a hunt through components.
 //
 // Files that already carried hex when this check was introduced are listed in
-// scripts/check-hex.allow.txt and skipped; shrink that list, never grow it.
+// scripts/checks/check-hex.allow.txt and skipped; shrink that list, never grow it.
 // Comments are ignored, and so are in-page anchors (href="#add", to="#top").
 //
-// Usage:  node scripts/check-hex.mjs                 check
-//         node scripts/check-hex.mjs --write-allow   (re)write the allowlist from today's state
+// Usage:  node scripts/checks/check-hex.mjs                 check
+//         node scripts/checks/check-hex.mjs --write-allow   (re)write the allowlist from today's state
 
 import { readdirSync, readFileSync, statSync, writeFileSync, existsSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 
-const ROOT = resolve(new URL('..', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'));
+const ROOT = resolve(new URL('../..', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'));
 const SRC = join(ROOT, 'web', 'src');
-const ALLOW = join(ROOT, 'scripts', 'check-hex.allow.txt');
+const ALLOW = join(ROOT, 'scripts', 'checks', 'check-hex.allow.txt');
 const HEX = /#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})\b/g;
 const ANCHOR = /(?:href|to)=\{?["'`]#[^"'`]*["'`]/g;
 

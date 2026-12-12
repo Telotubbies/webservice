@@ -28,7 +28,7 @@ Success: an operator can tell within one glance whether the plant is normal, wha
 - Engineering setup happens on a laptop next to the line or remotely.
 - Hierarchy is ISA-95: Org (enterprise) > Site > Area > Line > Equipment, with per-area command rights.
 - Demo and simulated data are common (Factory I/O sorting line, batching-plant simulator, auto-generated sim tags) and must always be labelled as such.
-- Languages: Thai and English for every UI string (`scripts/check-i18n.mjs`).
+- Languages: Thai and English for every UI string (`scripts/checks/check-i18n.mjs`).
 
 ## Capabilities and Constraints
 
@@ -50,7 +50,7 @@ Success: an operator can tell within one glance whether the plant is normal, wha
 
 - Bundled concrete batching plant model `web/public/models/centrale-beton.glb` with the demo mapping `DEMO_PARTS` in `web/src/lib/plantModel.ts` (30 parts: aggregate bins, belts, cement silos, mixer, skip hoist, blower, pipe runs).
 - Factory I/O-style sorting line simulator (motor, conveyor, vision camera, bin) and 42 batching-plant sim tags (`edge-bridge/tags.yaml`).
-- Aggregate AI demo: seeded camera, clip and sim tags (`scripts/seed_material_demo.py`).
+- Aggregate AI demo: seeded camera, clip and sim tags (`scripts/dev/seed_material_demo.py`).
 - No real customer plant data, customers, benchmarks or testimonials exist; none may be invented.
 
 ## Product Principles

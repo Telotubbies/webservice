@@ -272,7 +272,7 @@
 - **Q119 — How do we verify AI inference performance under load?**
   **Best Practice:** Track p50/p95 inference latency and detections/min in Dashboards (`aiWidgets.tsx`) with synchronized crosshairs alongside PLC throughput. `[Done]`
 - **Q120 — How should we demo Aggregate AI reliably during Thesis Defense without a live truck?**
-  **Best Practice:** Seed the deterministic clip + camera + sim tags via `scripts/seed_material_demo.py` and rehearse the full 60-second detection → decision → audit loop. `[Track B]`
+  **Best Practice:** Seed the deterministic clip + camera + sim tags via `scripts/dev/seed_material_demo.py` and rehearse the full 60-second detection → decision → audit loop. `[Track B]`
 
 ---
 
@@ -342,9 +342,9 @@
 - **Q149 — Why must `uppercase` and wide `letter-spacing` never be applied to Thai-localizable labels?**
   **Best Practice:** Thai has no uppercase and wide letter-spacing breaks tone marks/vowels; enforced across Dashboards and Line Control. `[Done]`
 - **Q150 — How do we ensure every UI string has 100% English & Thai parity?**
-  **Best Practice:** Gate CI on `node scripts/check-i18n.mjs` (`3,458 keys across 80 bundles`, 0 missing/orphan keys). `[Done]`
+  **Best Practice:** Gate CI on `node scripts/checks/check-i18n.mjs` (`3,458 keys across 80 bundles`, 0 missing/orphan keys). `[Done]`
 - **Q151 — How do we prevent dark-mode contrast regressions from hardcoded hex colors?**
-  **Best Practice:** Use semantic CSS tokens (`dd-theme.css` + `theme/tokens.css`) and enforce `node scripts/check-hex.mjs` (dashboards & line now have 0 raw hexes). `[Done]`
+  **Best Practice:** Use semantic CSS tokens (`dd-theme.css` + `theme/tokens.css`) and enforce `node scripts/checks/check-hex.mjs` (dashboards & line now have 0 raw hexes). `[Done]`
 - **Q152 — How big should touch targets be for operators using tablets/phones on the plant floor?**
   **Best Practice:** Minimum `44×44 px` (`max-md:h-11` / `min-h-11`) on mobile drawer close, alarm banners, checkboxes, tabs, and inspector links. `[Done]`
 - **Q153 — How should WebSocket disconnects appear to the operator?**

@@ -10,12 +10,12 @@
 // base key before comparing: English needs `count_one`+`count_other`, Thai
 // only `count_other` — a missing _other IS still a failure either way.
 //
-// Usage: node scripts/check-i18n.mjs   (or: bun scripts/check-i18n.mjs)
+// Usage: node scripts/checks/check-i18n.mjs   (or: bun scripts/checks/check-i18n.mjs)
 
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 
-const ROOT = resolve(new URL('..', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'));
+const ROOT = resolve(new URL('../..', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'));
 const SRC = join(ROOT, 'web', 'src');
 const PLURAL = /_(?:zero|one|two|few|many|other)$/;
 

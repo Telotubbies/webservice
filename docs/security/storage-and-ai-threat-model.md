@@ -44,7 +44,7 @@ Status: **done** (code + test), **by design** (documented trade-off), **open** (
 - `vision/ptscan.py` + test, wired into the `.pt` upload.
 - `core/objstore.py`: org-prefixed keys, write-through mirror of videos, models (`.onnx`, source `.pt`), delete, per-org listing.
 - `artifacts.py`: member-scoped inventory, admin per-user rollup, orphans, "copy missing".
-- Dev Garage (`docker-compose.garage.yml`, `scripts/garage-dev-init.sh`).
+- Dev Garage (`docker-compose.garage.yml`, `scripts/dev/garage-dev-init.sh`).
 - Material decision settings validated server-side (output tags must exist and be writable), delivered in the edge cfg.
 
 ## 4. Open items, in priority order

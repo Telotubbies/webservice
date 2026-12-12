@@ -196,4 +196,4 @@ e2e-smoke: ## browser smoke vs web dev server + mock API (needs python playwrigh
 	$(PY) -I tests/e2e/smoke.py
 
 coverage: ## unit coverage per package; COVERAGE_CHECK=1 fails below the floors
-	PY=$(PY) bash scripts/coverage.sh $(if $(COVERAGE_CHECK),--check)
+	PY=$(PY) bash scripts/checks/coverage.sh $(if $(COVERAGE_CHECK),--check)

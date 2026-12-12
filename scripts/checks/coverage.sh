@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Unit coverage per package: backend (contract+tenancy), edge-bridge, web.
-# Usage: scripts/coverage.sh [--check]   (--check fails below the floors)
+# Usage: scripts/checks/coverage.sh [--check]   (--check fails below the floors)
 # Test-only deps NOT yet in tests/requirements.txt: coverage>=7 (python).
 # Web uses `bun test --coverage` (built in; counts only files a test loads).
 set -euo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/../.."
 PY="${PY:-$( [ -x .venv/Scripts/python.exe ] && echo .venv/Scripts/python.exe || ([ -x .venv/bin/python ] && echo .venv/bin/python || echo python3))}"
 export PYTHONUTF8=1
 # floors = measured on 2026-11-06 minus 2 points (see QA-report.md)

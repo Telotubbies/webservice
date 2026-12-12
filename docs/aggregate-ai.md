@@ -79,7 +79,7 @@ Dashboards -> **Aggregate AI**: live CCTV with masks and the running sand/gravel
 ## Try it
 
 ```
-python scripts/seed_material_demo.py --n n.pt --s s.pt --video clip.mp4 [--live]
+python scripts/dev/seed_material_demo.py --n n.pt --s s.pt --video clip.mp4 [--live]
 ```
 
 Uploads the YOLO26n-seg (default) and s-seg models, the CCTV clip, creates the "Aggregate CCTV (demo)" camera on the first gateway, pins the model, creates four simulated PLC tags (`auto/aggregate_dump/*`) and turns the decision on in dry-run (`--live` to write). Uploads are mirrored to Garage (see `docs/security/storage-and-ai-threat-model.md`).

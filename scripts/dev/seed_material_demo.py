@@ -4,7 +4,7 @@ Uploads the YOLO26-seg weights (+ optional s model) and the CCTV demo clip,
 creates an "upload" camera on the site's first edge, pins the default model
 and turns the material decision on. Idempotent: existing names are reused.
 
-    python scripts/seed_material_demo.py --n n.pt --s s.pt --video clip.mp4 \
+    python scripts/dev/seed_material_demo.py --n n.pt --s s.pt --video clip.mp4 \
         [--base http://127.0.0.1:8001] [--token demo-admin]
 """
 from __future__ import annotations
