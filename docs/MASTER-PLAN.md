@@ -43,11 +43,14 @@
 - [ ] Connect **Prosys OPC UA Simulation Server** or **CODESYS Control Win** (`OPC-UA`) and verify built-in node browsing + tag ingestion
 - [ ] Verify role-gated Modern SCADA UX: `operator`/`viewer` see pure SCADA (9 IT-APM tools hidden); `admin`/`owner` see full IT-APM depth (`traces`, `processes`, `sessions`, `synthetics`, `catalog`, `errors`, `incidents`, `teams`, `assistant`)
 
-### A3. Security Cutover, Backup & Observability
+### A3. Security Cutover, Off-PC Backup (Cloudflare R2) & Observability
 - [ ] Generate real prod secrets (`PROD=1 SECRETS_DIR=../files/secrets ./infra/gen-secrets.sh`), populate `.env` from `.env.prod.example`, and disable `directAccessGrantsEnabled` on Keycloak `wds-web` (`infra/keycloak-prod/realm-wds.json`)
+- [ ] Point `BACKUP_S3_ENDPOINT` to **Cloudflare R2** (off-PC S3 backup, free 10 GB/mo) and verify `make backup`, `scripts/ops/restore-drill.sh --yes`, and `make verify-audit`
+- [ ] Enforce OT Fail-Safe invariant ("Cloud Never Owns Safety"): verify AI actuation auto-disarms to `dry_run` if `edge-bridge` loses connection >30s and document 1-command Zero-Touch Edge WSS onboarding
 - [ ] Run `APP_ENV=prod make secrets-check` and `scripts/ops/deploy-preflight.sh` (must exit 0)
-- [ ] Execute `make backup`, `scripts/ops/restore-drill.sh --yes`, and `make verify-audit`
 - [ ] Scrape `/metrics` internally and alert on `wds_mqtt_ingest_dropped_total`, DB pool saturation, and RabbitMQ DLQ > 0
+
+*Full 200-case engineering & deployment decision reference:* `docs/ENTERPRISE-DECISIONS-200.md`.
 
 ---
 

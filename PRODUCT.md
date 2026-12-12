@@ -20,7 +20,7 @@ Success: an operator can tell within one glance whether the plant is normal, wha
 
 ## Positioning
 
-The operator's process mimic comes from the plant's own 3D model (.glb). Equipment is mapped by clicking the model, and the same mapping drives the 3D twin, the 2D plan and the SCADA mimic, so the drawing is the real plant, not a generic diagram. On top of that: per-truck AI material decisions (gravel/sand) that can drive the PLC under the same command gates, and Datadog/Grafana-grade dashboards (with synchronized crosshairs), monitors and SLOs applied to industrial tags.
+**Flagship differentiator:** Vissointan is a **Modern Open-Protocol SCADA (`Modbus`/`OPC-UA`/`S7`)** that unifies a **3D Plant Twin (`.glb`)**, **Audited Edge Vision AI Actuation**, and **Zero-Port Cloudflare Edge Connectivity (`MQTT over WSS`)** in one platform accessible to SME factories. Equipment is mapped by clicking the plant's own 3D model, driving the 3D twin, 2D plan, and SCADA mimic from one source of truth, paired with Datadog/Grafana-grade dashboards (synchronized crosshairs) and role-gated IT-APM depth (`admin`/`owner` only).
 
 ## Operating Context
 
@@ -58,7 +58,7 @@ The operator's process mimic comes from the plant's own 3D model (.glb). Equipme
 1. Colour means abnormal. Normal operation looks calm and grey; alarms, faults and stale data are the only things that take colour, always with a shape and a word.
 2. Truthful state. Stale, simulated, unmapped or disconnected data never looks live.
 3. The plant model is the source of truth for equipment and layout: draw what the model shows, never invent equipment or connections.
-4. Safe by default. Control actions are explicit, gated, confirmed and audited; viewing never writes.
+4. Safe by default ("Cloud Never Owns Safety"). Interlocks and E-Stop live in the PLC; cloud commands are explicit, TTL-bounded, MFA-gated, and audited; AI actuation auto-disarms to safe Dry-Run if edge loses connection >30s.
 5. Plant work first. Operator and engineer jobs own the navigation; IT and observability depth sits one level down in a Platform area.
 
 ## Accessibility & Inclusion
