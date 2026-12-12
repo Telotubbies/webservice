@@ -31,11 +31,11 @@ Each backend process creates two asyncpg pools (`app` + `system`). With Postgres
   SELECT application_name, usename, state, count(*) FROM pg_stat_activity WHERE datname = 'wds' GROUP BY 1,2,3;
   ```
 
-## 3. Migrations (Alembic, 0001–0073)
+## 3. Migrations (Alembic, 0001–0009 Domain-Layered Baseline)
 
 - `migrate` runs `alembic upgrade head` as `wds_owner` before `backend`/`worker`/`scheduler` start.
 - `backend/migrations/env.py` uses `transaction_per_migration=True`: any failing revision rolls back cleanly.
-- Policy is **forward-only** (never run `downgrade` in prod; restore from pre-deploy dump or ship a forward fix).
+- Existing migrations (`0001–0009`) **may be edited in place** while pre-production/dev (re-create `wds` DB + re-run `migrate` and `tenancy -m db`); once live customer data is in production, prefer forward revisions or a coordinated dump/restore.
 - Check current revision and head:
   ```bash
   docker compose run --rm migrate alembic current

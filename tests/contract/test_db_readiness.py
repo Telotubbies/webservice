@@ -72,7 +72,7 @@ def test_single_linear_alembic_head_and_unique_revisions():
     referenced = {d for d in revs.values() if d is not None}
     heads = [r for r in revs if r not in referenced]
     assert len(heads) == 1, f"expected 1 Alembic head, got {heads}"
-    assert len(revs) >= 73
+    assert len(revs) >= 9
 
 
 # ── Migration RLS & role grant hygiene ────────────────────────────────────────

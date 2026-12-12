@@ -44,8 +44,7 @@ like duplication.
 5. **Migrations stay as `.py` + `.sql` twins.** The `.sql` is the reviewable,
    hand-runnable artifact; the `.py` only executes it inside the Alembic
    transaction. `tests/contract/test_migrations_layout.py` enforces the pair.
-6. **An applied migration is never edited.** Fix forward with a new revision
-   (e.g. `0046` replaces the `0033` seat-cap trigger function).
+6. **Existing migrations may be edited in place** (pre-production / dev baseline `0001–0009`). Re-initialize the local DB (`DROP DATABASE wds` / recreate + `migrate`) after editing an already-applied revision, and ensure `test_migrations_layout.py` + `test_db_readiness.py` + `tenancy -m db` pass. Once live customer data is deployed in production, prefer a forward revision or a coordinated dump/restore.
 
 ## Consequences
 
