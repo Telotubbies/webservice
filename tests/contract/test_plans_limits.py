@@ -141,3 +141,20 @@ async def test_usage_summary_shape():
     for key in plans.CAP_KEYS:
         assert out["usage"][key]["usage"] == 2
         assert out["usage"][key]["cap"] == PLAN_ROW[key]
+
+
+def test_baseline_gives_new_orgs_no_limit_override():
+    # a non-empty default overrides every plan row (trial got 10 edges, enterprise capped at 10)
+    from pathlib import Path
+    sql = (Path(__file__).resolve().parents[2] / "backend" / "migrations" / "versions"
+           / "0001_core_iam_tenancy.sql").read_text(encoding="utf-8")
+    assert "plan_limits jsonb DEFAULT '{}'::jsonb NOT NULL" in sql
+
+
+def test_edge_cap_lets_an_existing_edge_upsert_through():
+    # BEFORE INSERT runs before ON CONFLICT: seed/import re-runs must not hit the cap
+    from pathlib import Path
+    sql = (Path(__file__).resolve().parents[2] / "backend" / "migrations" / "versions"
+           / "0002_isa95_assets_tags.sql").read_text(encoding="utf-8")
+    guard = sql[sql.index("FUNCTION public.wds_edge_cap_guard()"):]
+    assert guard.index("FROM edges WHERE id = NEW.id") < guard.index("wds_plan_cap(NEW.org_id, 'max_edges')")

@@ -114,7 +114,7 @@ CREATE TABLE public.org_feature_flags (
 CREATE TABLE public.organizations (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
     name text NOT NULL,
-    plan_limits jsonb DEFAULT '{"max_tags": 500, "max_edges": 10, "max_sites": 5}'::jsonb NOT NULL,
+    plan_limits jsonb DEFAULT '{}'::jsonb NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     deleted_at timestamp with time zone,
     slug text DEFAULT ('org-'::text || substr(replace((gen_random_uuid())::text, '-'::text, ''::text), 1, 12)) NOT NULL,

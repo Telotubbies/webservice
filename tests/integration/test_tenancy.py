@@ -71,8 +71,9 @@ def org_b(base_url):
         org, site, edge = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
         conn = await _tenant_conn(APP_DSN, org)
         try:
+            # 'pro': the fixture edge plus the e2e-provisioned one exceed trial's 1-edge cap
             await conn.execute(
-                "INSERT INTO organizations(id, name) VALUES ($1, $2)",
+                "INSERT INTO organizations(id, name, plan) VALUES ($1, $2, 'pro')",
                 org, f"pytest-org-b-{uuid.uuid4().hex[:8]}")
             await conn.execute(
                 "INSERT INTO sites(id, org_id, name, code) VALUES ($1,$2,'Site B','b_site')",

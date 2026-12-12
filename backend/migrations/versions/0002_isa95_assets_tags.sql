@@ -313,6 +313,11 @@ BEGIN
   -- same serialization as the seat guard: count-then-insert is racy under
   -- READ COMMITTED without a per-org lock.
   PERFORM pg_advisory_xact_lock(hashtext('wds.plan_cap:' || NEW.org_id::text));
+  -- BEFORE INSERT fires ahead of ON CONFLICT: an idempotent re-insert of an
+  -- existing edge adds nothing, so it must not be refused at the cap.
+  IF EXISTS (SELECT 1 FROM edges WHERE id = NEW.id) THEN
+    RETURN NEW;
+  END IF;
   cap := wds_plan_cap(NEW.org_id, 'max_edges');
   IF cap IS NULL THEN
     RETURN NEW;                       -- unlimited plan
