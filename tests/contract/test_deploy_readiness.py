@@ -156,11 +156,31 @@ def test_nginx_conf_blocks_internal_paths_and_hardens_proxy():
         assert path in blocked_paths, f"nginx.conf must block /{path}"
     assert "return 404;" in block.group(2)
 
+    # Keycloak admin console and master realm must return 404 (not SPA fallback).
+    for loc in (
+        r"location\s+=\s+/admin\s*\{([^}]+)\}",
+        r"location\s+\^~\s+/admin/\s*\{([^}]+)\}",
+        r"location\s+=\s+/realms/master\s*\{([^}]+)\}",
+        r"location\s+\^~\s+/realms/master/\s*\{([^}]+)\}",
+    ):
+        m = re.search(loc, text, re.DOTALL)
+        assert m, f"nginx.conf missing block matching {loc}"
+        assert "return 404;" in m.group(1)
+
     # WebSocket location must configure both read and send timeouts.
     ws_block = re.search(r"location\s+/ws\s*\{([^}]+)\}", text, re.DOTALL)
     assert ws_block, "nginx.conf missing /ws location"
     assert "proxy_read_timeout" in ws_block.group(1)
     assert "proxy_send_timeout" in ws_block.group(1)
+
+
+def test_restore_drill_precreates_wds_roles_before_pg_restore():
+    script = (ROOT / "scripts" / "ops" / "restore-drill.sh").read_text(encoding="utf-8")
+    restore_idx = script.index("pg_restore")
+    pre_restore = script[:restore_idx]
+    for role in ("wds_owner", "wds_app", "wds_system"):
+        assert role in pre_restore, f"restore-drill.sh must ensure {role} before pg_restore"
+    assert "pg_roles" in pre_restore and "CREATE ROLE" in pre_restore
 
 
 def test_ci_workflow_runs_shell_syntax_check_and_contract_tests():

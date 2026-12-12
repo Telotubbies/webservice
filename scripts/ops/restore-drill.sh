@@ -78,7 +78,22 @@ if (( ready != 1 )); then
 fi
 
 echo "== creating wds database"
-docker exec "$container" psql -U postgres -c "CREATE DATABASE wds;" >/dev/null
+docker exec "$container" psql -v ON_ERROR_STOP=1 -U postgres -c "CREATE DATABASE wds;" >/dev/null
+
+echo "== ensuring wds roles exist"
+docker exec -i "$container" psql -v ON_ERROR_STOP=1 -U postgres -d postgres >/dev/null <<'SQL'
+DO $$
+DECLARE
+  r text;
+BEGIN
+  FOREACH r IN ARRAY ARRAY['wds_owner', 'wds_app', 'wds_system'] LOOP
+    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r) THEN
+      EXECUTE format('CREATE ROLE %I NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEROLE NOCREATEDB', r);
+    END IF;
+  END LOOP;
+END
+$$;
+SQL
 
 echo "== restoring dump: $DUMP"
 docker exec -i "$container" pg_restore -U postgres -d wds --no-owner --exit-on-error < "$DUMP"
