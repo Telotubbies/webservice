@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 import urllib.error
 import urllib.parse
@@ -24,7 +25,26 @@ from typing import Any
 
 BASE_URL = os.environ.get("VISSOINTAN_URL", "http://localhost:5199").rstrip("/")
 API_TOKEN = os.environ.get("VISSOINTAN_TOKEN", "")
-SERVER_INFO = {"name": "vissointan-factory-mcp", "version": "1.0.0"}
+SERVER_INFO = {"name": "vissointan-factory-mcp", "version": "1.1.0"}
+MAX_RESPONSE_BYTES = 4 * 1024 * 1024  # 4 MiB hard cap prevents OOM on runaway payloads
+REQUEST_TIMEOUT_S = 10.0
+_TAG_RE = re.compile(r"^[A-Za-z0-9_./:-]{1,200}$")
+
+
+def validate_base_url(url: str) -> str:
+    """Enforce http/https scheme only — prevents file:// or ftp:// SSRF via urllib."""
+    parsed = urllib.parse.urlsplit(url.strip().rstrip("/"))
+    if parsed.scheme not in ("http", "https") or not parsed.netloc:
+        raise ValueError(f"VISSOINTAN_URL must use http:// or https:// with a host (got {parsed.scheme!r})")
+    return url.strip().rstrip("/")
+
+
+def redact_secret(text: str, token: str = "") -> str:
+    tok = token or API_TOKEN
+    if tok and tok in text:
+        return text.replace(tok, "[REDACTED]")
+    return text
+
 
 TOOLS = [
     {
@@ -81,20 +101,26 @@ TOOLS = [
 ]
 
 
-def _api(method: str, path: str, body: dict[str, Any] | None = None) -> Any:
-    url = f"{BASE_URL}{path}"
-    data = json.dumps(body).encode("utf-8") if body is not None else None
-    headers = {"Accept": "application/json"}
+def _api(method: str, path: str, body: dict[str, Any] | None = None, *, base_url: str | None = None) -> Any:
+    root = validate_base_url(base_url if base_url is not None else BASE_URL)
+    if not path.startswith("/api/"):
+        raise ValueError("API path must start with /api/")
+    url = f"{root}{path}"
+    data = json.dumps(body, allow_nan=False).encode("utf-8") if body is not None else None
+    headers = {"Accept": "application/json", "User-Agent": "vissointan-mcp/1.1"}
     if API_TOKEN:
         headers["Authorization"] = f"Bearer {API_TOKEN}"
     if data is not None:
         headers["Content-Type"] = "application/json"
     req = urllib.request.Request(url, data=data, headers=headers, method=method)
     try:
-        with urllib.request.urlopen(req, timeout=10) as resp:
-            return json.loads(resp.read().decode("utf-8"))
+        with urllib.request.urlopen(req, timeout=REQUEST_TIMEOUT_S) as resp:
+            raw = resp.read(MAX_RESPONSE_BYTES + 1)
+            if len(raw) > MAX_RESPONSE_BYTES:
+                raise RuntimeError(f"Response from {path} exceeded {MAX_RESPONSE_BYTES} byte safety cap")
+            return json.loads(raw.decode("utf-8"))
     except urllib.error.HTTPError as exc:
-        detail = exc.read().decode("utf-8", errors="replace")
+        detail = redact_secret(exc.read(4096).decode("utf-8", errors="replace"))
         raise RuntimeError(f"HTTP {exc.code} from {path}: {detail}") from exc
 
 
@@ -121,10 +147,19 @@ def handle_tool(name: str, args: dict[str, Any]) -> Any:
     if name == "list_insights":
         return _api("GET", "/api/insights?state=open")
     if name == "dry_run_plc_command":
+        tag = str(args.get("tag") or "").strip()
+        reason = str(args.get("reason") or "").strip()
+        val = args.get("value")
+        if not _TAG_RE.fullmatch(tag):
+            raise ValueError("Invalid UNS tag format")
+        if not reason or len(reason) > 240:
+            raise ValueError("Operator reason is required (1-240 chars)")
+        if not isinstance(val, (bool, int, float)):
+            raise ValueError("Setpoint value must be a number or boolean")
         return _api("POST", "/api/commands", {
-            "tag": args["tag"],
-            "value": args["value"],
-            "reason": args["reason"],
+            "tag": tag,
+            "value": val,
+            "reason": reason,
             "dry_run": True,
         })
     raise ValueError(f"Unknown tool: {name}")
@@ -167,7 +202,7 @@ def main() -> None:
                 out = handle_tool(params.get("name", ""), params.get("arguments") or {})
                 respond(msg_id, {"content": [{"type": "text", "text": json.dumps(out, ensure_ascii=False, indent=2)}]})
             except Exception as exc:
-                respond(msg_id, {"isError": True, "content": [{"type": "text", "text": str(exc)}]})
+                respond(msg_id, {"isError": True, "content": [{"type": "text", "text": redact_secret(str(exc))}]})
         elif msg_id is not None:
             respond(msg_id, error={"code": -32601, "message": f"Method not found: {method}"})
 

@@ -6,10 +6,15 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Download } from 'lucide-react';
+import { Ban, CircleDot, Download, FlaskConical, Layers, TriangleAlert, type LucideIcon } from 'lucide-react';
+import { motion } from 'motion/react';
 import { ApiError, getToken } from '../../lib/api';
+import { useMotionOk } from '../../shared/motion';
+import { DUR, EASE } from '../../theme/motion';
 import { saveBlob } from '../../lib/saveBlob';
 import { useAdminOrg } from '../admin/admin';
+import { FacetSidebar, passesFacets, toggleFacet, type FacetDef, type FacetSel } from '../../shared/ui/Facets';
+import { StatusPill } from '../../shared/ui/Status';
 import { EmptyState, ErrorState, Notice, SkeletonRows } from '../../shared/ui/Feedback';
 import { Icon } from '../../shared/ui/Icon';
 import { ProductHeader } from '../../shared/ui/Product';
@@ -21,7 +26,8 @@ import './i18n';
 const KINDS = ['rule_fire', 'blocked', 'dry_run', 'alert_object', 'material'] as const;
 
 /** Thumbnails need the bearer token — <img src> cannot send it, so fetch
- * into an object URL and revoke on swap/unmount. */
+ * into an object URL, abort superseded requests cleanly, and defer revoke
+ * briefly so an in-flight <img> decode never hits ERR_FILE_NOT_FOUND. */
 function useAuthedThumb(orgId: string | null, ev: VisionEvent | null): string | null {
   const key = orgId && ev?.has_thumb ? `${orgId}:${ev.id}` : null;
   const [res, setRes] = useState<{ key: string; url: string } | null>(null);
@@ -29,11 +35,22 @@ function useAuthedThumb(orgId: string | null, ev: VisionEvent | null): string | 
     if (!key || !orgId || !ev) return;
     let dead = false;
     let obj: string | null = null;
-    fetch(visionApi.thumbUrl(orgId, ev.id), { headers: { Authorization: `Bearer ${getToken()}` } })
+    const ac = new AbortController();
+    fetch(visionApi.thumbUrl(orgId, ev.id), {
+      headers: { Authorization: `Bearer ${getToken()}` },
+      signal: ac.signal,
+    })
       .then((r) => (r.ok ? r.blob() : Promise.reject(r.status)))
       .then((b) => { if (!dead) { obj = URL.createObjectURL(b); setRes({ key, url: obj }); } })
-      .catch(() => { if (!dead) setRes(null); });
-    return () => { dead = true; if (obj) URL.revokeObjectURL(obj); };
+      .catch(() => { if (!dead && !ac.signal.aborted) setRes(null); });
+    return () => {
+      dead = true;
+      ac.abort();
+      if (obj) {
+        const u = obj;
+        window.setTimeout(() => URL.revokeObjectURL(u), 250);
+      }
+    };
   }, [key, orgId, ev?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   return key && res?.key === key ? res.url : null;
 }
@@ -42,34 +59,26 @@ const fmt = (iso: string, lang: string) =>
   new Date(iso).toLocaleString(lang.startsWith('th') ? 'th-TH' : 'en-GB');
 
 // ISA-101 redundant coding for event kind: colour + shape + text; calm neutral at rest.
-const KIND_BADGE: Record<string, { cls: string; glyph: string }> = {
-  blocked: { cls: 'bg-danger-soft text-danger', glyph: '✕' },
-  alert_object: { cls: 'bg-caution-soft text-caution-ink', glyph: '▲' },
-  rule_fire: { cls: 'bg-info-soft text-blue-hover', glyph: '●' },
-  dry_run: { cls: 'bg-neutral-soft text-ink-muted', glyph: '○' },
-  material: { cls: 'bg-neutral-soft text-ink-muted', glyph: '○' },
+const KIND_BADGE: Record<string, { cls: string; Icon: LucideIcon }> = {
+  blocked: { cls: 'bg-danger-soft text-danger', Icon: Ban },
+  alert_object: { cls: 'bg-caution-soft text-caution-ink', Icon: TriangleAlert },
+  rule_fire: { cls: 'bg-info-soft text-blue-hover', Icon: CircleDot },
+  dry_run: { cls: 'bg-neutral-soft text-ink-muted', Icon: FlaskConical },
+  material: { cls: 'bg-neutral-soft text-ink-muted', Icon: Layers },
 };
 
 function KindBadge({ kind, label }: { kind: string; label: string }) {
   const b = KIND_BADGE[kind] ?? KIND_BADGE.dry_run;
   return (
-    <span className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-semibold ${b.cls}`}>
-      <span aria-hidden className="text-[9px] leading-none">{b.glyph}</span>
+    <span className={`inline-flex items-center gap-1 whitespace-nowrap rounded px-1.5 py-0.5 text-[11px] font-semibold ${b.cls}`}>
+      <b.Icon size={12} aria-hidden />
       {label}
     </span>
   );
 }
 
 function ReviewBadge({ verdict, label }: { verdict: string; label: string }) {
-  const wrong = verdict === 'wrong';
-  return (
-    <span className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-semibold ${
-      wrong ? 'bg-caution-soft text-caution-ink' : 'bg-neutral-soft text-ink-muted'
-    }`}>
-      <span aria-hidden className="text-[9px] leading-none">{wrong ? '✕' : '✓'}</span>
-      {label}
-    </span>
-  );
+  return <StatusPill tone={verdict === 'wrong' ? 'warn' : 'ok'}>{label}</StatusPill>;
 }
 
 // ── Row pieces ───────────────────────────────────────────────────────────────
@@ -102,6 +111,7 @@ function WrongPicker({ ev, classes, onPick, t }: {
 export function EventsPage() {
   const { t, i18n } = useTranslation();
   const { orgId } = useAdminOrg();
+  const motionOk = useMotionOk();
   const qc = useQueryClient();
   // filters live in the URL (?cam= ?kind= ?outcome= ?class=) so a filtered
   // view is shareable — same useSearchParams pattern as the alarms page
@@ -133,7 +143,7 @@ export function EventsPage() {
   const clearFilters = () => {
     setChoice(null);
     setParams(new URLSearchParams(), { replace: true });
-    setCursor(null); setStack([]); setSel(new Set()); setFocus(0);
+    setCursor(null); setStack([]); setSel(new Set()); setFocus(0); setFacetSel({});
   };
 
   const clsNum = Number(cls);
@@ -182,7 +192,27 @@ export function EventsPage() {
   const classes = pin.data?.classes ?? [];
   const className = (id: number | null) => (id == null ? '—' : classes[id] ?? `class ${id}`);
 
-  const items = stack;
+  const [facetSel, setFacetSel] = useState<FacetSel>({});
+  const camName = useMemo(() => {
+    const m = new Map((pick.cams.data?.items ?? []).map((c) => [c.id, c.name]));
+    return (id: string) => m.get(id) ?? id.slice(0, 8);
+  }, [pick.cams.data]);
+  const facetPick = (ev: VisionEvent) => (f: string) =>
+    f === 'camera' ? ev.camera_id : f === 'class' ? String(ev.class_id ?? '') : (ev.review?.verdict ?? 'unreviewed');
+  const items = useMemo(() => stack.filter((ev) => passesFacets(facetSel, facetPick(ev))), [stack, facetSel]);
+  // counts follow every other facet (skip the one being counted), like an explorer
+  const facets: FacetDef[] = useMemo(() => {
+    const count = (facet: string, val: (ev: VisionEvent) => string) => {
+      const m = new Map<string, number>();
+      for (const ev of stack) if (passesFacets(facetSel, facetPick(ev), facet)) m.set(val(ev), (m.get(val(ev)) ?? 0) + 1);
+      return [...m].sort((a, b) => b[1] - a[1]);
+    };
+    return [
+      { id: 'camera', title: t('vis.facetCamera'), values: count('camera', (e) => e.camera_id).map(([v, n]) => ({ value: v, label: camName(v), count: n })) },
+      { id: 'class', title: t('vis.facetClass'), values: count('class', (e) => String(e.class_id ?? '')).map(([v, n]) => ({ value: v, label: v === '' ? '—' : className(Number(v)), count: n })) },
+      { id: 'verdict', title: t('vis.facetVerdict'), values: count('verdict', (e) => e.review?.verdict ?? 'unreviewed').map(([v, n]) => ({ value: v, label: t(`vis.out_${v}`), count: n, dot: v === 'wrong' ? 'var(--color-caution)' : v === 'correct' ? 'var(--color-ok)' : 'var(--color-ink-46)' })) },
+    ];
+  }, [stack, facetSel, camName, classes, t]); // eslint-disable-line react-hooks/exhaustive-deps
   const cur: VisionEvent | null = items[focus] ?? null;
   const thumb = useAuthedThumb(orgId, cur);
   const refresh = () => {
@@ -286,14 +316,22 @@ export function EventsPage() {
           </div>
         )}
         <div className="flex flex-col gap-3 lg:flex-row">
+          <details className="shrink-0 rounded-[5px] border border-line bg-paper px-3 py-1 lg:w-56 lg:self-start" open={typeof window === 'undefined' || window.matchMedia('(min-width: 1024px)').matches}>
+            <summary className="flex min-h-11 cursor-pointer items-center text-[13px] font-semibold lg:min-h-8">{t('vis.facetsShow')}</summary>
+            <FacetSidebar facets={facets} sel={facetSel} searchLabel={t('vis.facetSearch')}
+              onToggle={(f, v) => { setFacetSel((s) => toggleFacet(s, f, v)); setFocus(0); }}
+              onClear={() => setFacetSel({})} viewMore={t('vis.facetMore')} clearLabel={t('vis.facetClear')} />
+            <p className="py-2 text-[11px] text-ink-68">{t('vis.facetNote', { n: stack.length })}</p>
+          </details>
           <div className="min-w-0 flex-1">
+            {stack.length > 0 && <p className="mb-1 text-[12px] tabular-nums text-ink-68" role="status">{t('vis.eventsFound', { shown: items.length, n: stack.length })}</p>}
             {events.isError ? <ErrorState onRetry={() => void events.refetch()} />
               : events.isLoading && !items.length ? <SkeletonRows rows={6} />
               : items.length === 0 ? (
                 <EmptyState
                   icon="info"
-                  title={t('vis.noEvents')}
-                  action={hasFilters ? (
+                  title={stack.length ? t('vis.noEventsFiltered') : t('vis.noEvents')}
+                  action={hasFilters || stack.length ? (
                     <button type="button" className="btn btn-sm btn-ghost min-h-11 md:min-h-0" onClick={clearFilters}>
                       {t('vis.clearFilters')}
                     </button>
@@ -301,12 +339,13 @@ export function EventsPage() {
                 />
               ) : (
               <div className="overflow-x-auto rounded-[5px] border border-line bg-paper">
-                <table className="w-full text-[13px]">
+                <table className="w-full min-w-[760px] text-[13px]">
                   <thead>
                     <tr className="border-b border-line bg-subtle text-left text-[12px] text-ink-68">
                       <th className="w-8 px-2 py-2" aria-label="select" />
                       <th className="px-2 py-2 font-medium" />
                       <th className="px-3 py-2 font-medium">{t('vis.colTime')}</th>
+                      <th className="px-3 py-2 font-medium">{t('vis.colCamera')}</th>
                       <th className="px-3 py-2 font-medium">{t('vis.colKind')}</th>
                       <th className="px-3 py-2 font-medium">{t('vis.colClass')}</th>
                       <th className="px-3 py-2 font-medium">{t('vis.colDetScore')}</th>
@@ -326,13 +365,14 @@ export function EventsPage() {
                         </td>
                         <td className="px-2 py-1.5"><RowThumb orgId={orgId} ev={ev} /></td>
                         <td className="px-3 py-1.5 whitespace-nowrap tabular-nums">{fmt(ev.fired_at, i18n.language)}</td>
+                        <td className="max-w-32 truncate px-3 py-1.5" title={camName(ev.camera_id)}>{camName(ev.camera_id)}</td>
                         <td className="px-3 py-1.5">
                           <KindBadge kind={ev.kind} label={t(`vis.kind_${ev.kind}`)} />
                           {ev.blocked_reason && <div className="mt-0.5 text-[11px] text-danger">{t('vis.blockedBy', { reason: ev.blocked_reason })}</div>}
                         </td>
                         <td className="px-3 py-1.5">{className(ev.class_id)}</td>
                         <td className="px-3 py-1.5 font-mono tabular-nums">{ev.score != null ? `${Math.round(ev.score * 100)}%` : '—'}</td>
-                        <td className="px-3 py-1.5">
+                        <td className="whitespace-nowrap px-3 py-1.5">
                           {ev.review ? <ReviewBadge verdict={ev.review.verdict} label={t(`vis.out_${ev.review.verdict}`)} /> : <span className="text-ink-46">—</span>}
                         </td>
                       </tr>
@@ -351,8 +391,23 @@ export function EventsPage() {
           </div>
           {cur && (
             <aside className="w-full shrink-0 space-y-2.5 rounded-[5px] border border-line bg-paper p-3 text-[13px] lg:w-80">
-              {thumb ? <img src={thumb} alt="" className="w-full rounded border border-line" />
-                : <div className="flex h-40 items-center justify-center rounded border border-line bg-subtle text-ink-68">{t('vis.noThumb')}</div>}
+              <div className="relative overflow-hidden rounded border border-line">
+                {thumb ? <img src={thumb} alt={`${className(cur.class_id)} ${fmt(cur.fired_at, i18n.language)}`} className="block w-full" />
+                  : <div className="flex h-40 items-center justify-center bg-subtle text-ink-68">{t('vis.noThumb')}</div>}
+                <motion.div
+                  key={cur.id}
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-2"
+                  initial={motionOk ? { scale: 1.08, opacity: 0 } : false}
+                  animate={{ scale: 1, opacity: 1 }}
+                  transition={motionOk ? { duration: DUR.base, ease: EASE.standard } : { duration: 0 }}
+                >
+                  <span className="absolute left-0 top-0 h-3.5 w-3.5 border-l-2 border-t-2 border-[var(--color-blue)]/80" />
+                  <span className="absolute right-0 top-0 h-3.5 w-3.5 border-r-2 border-t-2 border-[var(--color-blue)]/80" />
+                  <span className="absolute bottom-0 left-0 h-3.5 w-3.5 border-b-2 border-l-2 border-[var(--color-blue)]/80" />
+                  <span className="absolute bottom-0 right-0 h-3.5 w-3.5 border-b-2 border-r-2 border-[var(--color-blue)]/80" />
+                </motion.div>
+              </div>
               <div className="tabular-nums"><span className="text-ink-68">{t('vis.colTime')}:</span> {fmt(cur.fired_at, i18n.language)}</div>
               <div className="flex items-center gap-1.5">
                 <span className="text-ink-68">{t('vis.colKind')}:</span>
@@ -377,7 +432,7 @@ export function EventsPage() {
                 </div>
               )}
               {cur.detail && (
-                <pre className="max-h-28 overflow-auto rounded border border-line bg-subtle p-2 font-mono text-[11px] text-ink-68">{JSON.stringify(cur.detail, null, 1)}</pre>
+                <pre tabIndex={0} className="max-h-28 overflow-auto rounded border border-line bg-subtle p-2 font-mono text-[11px] text-ink-68">{JSON.stringify(cur.detail, null, 1)}</pre>
               )}
               <WrongPicker orgId={orgId} ev={cur} classes={classes}
                 onPick={(cid) => review.mutate({ id: cur.id, verdict: 'wrong', corrected_class_id: cid })} t={t} />

@@ -95,6 +95,22 @@ def test_invalid_limiter_config_rejected():
         RateLimiter(capacity=0, window_s=10)
     with pytest.raises(ValueError):
         RateLimiter(capacity=5, window_s=0)
+    with pytest.raises(ValueError):
+        RateLimiter(capacity=5, window_s=10, max_buckets=0)
+
+
+def test_bucket_map_is_bounded_under_key_spray_lru():
+    t, clock = _fake_clock()
+    lim = RateLimiter(capacity=2, window_s=10, max_buckets=3, clock=clock)
+    run(lim.allow("hot"))
+    run(lim.allow("cold-1"))
+    run(lim.allow("cold-2"))
+    # Touch "hot" again so it stays MRU while cold-1 is LRU.
+    run(lim.allow("hot"))
+    run(lim.allow("spray-3"))
+    assert len(lim._buckets) == 3
+    assert "hot" in lim._buckets
+    assert "cold-1" not in lim._buckets
 
 
 # ---------------------------------------------------------------- WS origin

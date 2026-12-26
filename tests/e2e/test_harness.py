@@ -4,6 +4,7 @@ worktree's Vite is listening (the D1 review measured exactly that on 5331), and
 the run would then gate the wrong tree and report a false pass.
 
 Run: .venv/Scripts/python.exe -I tests/e2e/test_harness.py   (exit 0 = ok)
+     pytest tests/e2e/test_harness.py
 """
 import http.server
 import sys
@@ -25,17 +26,22 @@ class _Any(http.server.BaseHTTPRequestHandler):
         pass
 
 
-srv = http.server.HTTPServer(("127.0.0.1", 0), _Any)
-port = srv.server_address[1]
-threading.Thread(target=srv.serve_forever, daemon=True).start()
-try:
+def test_start_vite_refuses_occupied_port():
+    srv = http.server.HTTPServer(("127.0.0.1", 0), _Any)
+    port = srv.server_address[1]
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
     try:
-        proc, url = c.start_vite(port)
-    except SystemExit as e:
-        print(f"ok   start_vite refuses port {port} another server already answers: {e}")
-        sys.exit(0)
-    c.stop(proc)
-    print(f"FAIL start_vite returned {url} while another server held port {port}")
-    sys.exit(1)
-finally:
-    srv.shutdown()
+        try:
+            proc, url = c.start_vite(port)
+        except SystemExit as e:
+            print(f"ok   start_vite refuses port {port} another server already answers: {e}")
+            return
+        c.stop(proc)
+        raise AssertionError(f"start_vite returned {url} while another server held port {port}")
+    finally:
+        srv.shutdown()
+
+
+if __name__ == "__main__":
+    test_start_vite_refuses_occupied_port()
+    sys.exit(0)

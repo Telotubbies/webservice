@@ -194,12 +194,26 @@ body {
 }
 .skip-link:focus { top: 6px; }
 
-/* Sidebar group flyout — the nav mega-menu's enter animation */
+/* Sidebar group flyout — origin-anchored compositor entrance */
 @keyframes flyout-in {
-  from { opacity: 0; clip-path: inset(0 100% 0 0); }
-  to   { opacity: 1; clip-path: inset(0 -20px -20px 0); }
+  from { opacity: 0; transform: translateX(-6px) scale(0.97); }
+  to   { opacity: 1; transform: none; }
 }
-.flyout-in { animation: flyout-in 0.16s ease-out; }
+.flyout-in { transform-origin: left center; animation: flyout-in 170ms cubic-bezier(0.23, 1, 0.32, 1); }
+
+@keyframes fade-only {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+@keyframes route-in {
+  from { opacity: 0.72; transform: translateY(4px); }
+  to   { opacity: 1; transform: none; }
+}
+.route-enter { animation: route-in 150ms cubic-bezier(0.23, 1, 0.32, 1); }
+
+.backdrop-enter { animation: backdrop-in 140ms cubic-bezier(0.23, 1, 0.32, 1); }
+.modal-enter { animation: dialog-in 180ms cubic-bezier(0.23, 1, 0.32, 1); }
 
 /* Segmented control */
 /* 2D plant plan hotspots (PlantPlan.tsx) — process register: neutral by
@@ -223,14 +237,15 @@ body {
 .seg button {
   height: 24px; padding: 0 10px; font-size: 12px; background: transparent; color: var(--color-ink-68);
   border: none; border-radius: 3px; cursor: pointer; white-space: nowrap;
-  transition: background-color 140ms cubic-bezier(.2,0,0,1), color 140ms cubic-bezier(.2,0,0,1);
+  transition: background-color 140ms cubic-bezier(0.23, 1, 0.32, 1), color 140ms cubic-bezier(0.23, 1, 0.32, 1), transform 100ms cubic-bezier(0.23, 1, 0.32, 1);
 }
+.seg button:active:not(:disabled) { transform: scale(0.97); }
 .seg button:hover:not([data-active='true']) { color: var(--color-ink); background: rgb(255 255 255 / .6); }
 .seg button[data-active='true'] { background: var(--color-paper); color: var(--color-ink); font-weight: 600; box-shadow: 0 1px 2px rgb(24 32 42 / .12), 0 0 0 1px var(--color-line); }
 
-/* Dialog — purposeful Operate-mode arrival (180ms exponential ease-out) */
+/* Dialog — purposeful Operate-mode arrival (180ms strong ease-out) */
 @keyframes dialog-in {
-  from { opacity: 0; transform: translateY(4px) scale(0.985); }
+  from { opacity: 0; transform: translateY(4px) scale(0.96); }
   to   { opacity: 1; transform: none; }
 }
 @keyframes backdrop-in {
@@ -238,31 +253,33 @@ body {
   to   { opacity: 1; }
 }
 @keyframes panel-in {
-  from { opacity: 0; transform: translateY(3px); }
+  from { opacity: 0; transform: translateY(4px); }
   to   { opacity: 1; transform: none; }
 }
-.panel-reveal { animation: panel-in 160ms cubic-bezier(0.16, 1, 0.3, 1); }
+.panel-reveal { animation: panel-in 170ms cubic-bezier(0.23, 1, 0.32, 1); }
 
 /* LINE x Apple Editorial Guide Hub animations (GPU transform/opacity only) */
 @keyframes guide-banner-in {
-  from { opacity: 0; transform: translateY(6px) scale(0.992); }
+  from { opacity: 0; transform: translateY(6px) scale(0.985); }
   to   { opacity: 1; transform: none; }
 }
-.guide-banner-in { animation: guide-banner-in 260ms cubic-bezier(0.16, 1, 0.3, 1); }
+.guide-banner-in { animation: guide-banner-in 240ms cubic-bezier(0.23, 1, 0.32, 1); }
 .guide-pill {
-  transition: background-color 160ms cubic-bezier(0.16, 1, 0.3, 1),
-              color 160ms cubic-bezier(0.16, 1, 0.3, 1),
-              border-color 160ms cubic-bezier(0.16, 1, 0.3, 1),
-              transform 100ms cubic-bezier(0.16, 1, 0.3, 1);
+  transition: background-color 160ms cubic-bezier(0.23, 1, 0.32, 1),
+              color 160ms cubic-bezier(0.23, 1, 0.32, 1),
+              border-color 160ms cubic-bezier(0.23, 1, 0.32, 1),
+              transform 100ms cubic-bezier(0.23, 1, 0.32, 1);
 }
 .guide-pill:active { transform: scale(0.96); }
 .guide-card-item {
-  transition: background-color 160ms cubic-bezier(0.16, 1, 0.3, 1),
-              transform 180ms cubic-bezier(0.16, 1, 0.3, 1);
+  transition: background-color 160ms cubic-bezier(0.23, 1, 0.32, 1),
+              transform 180ms cubic-bezier(0.23, 1, 0.32, 1);
 }
-.guide-card-item:hover { transform: translateY(-1px); }
-.guide-card-item .guide-arrow { transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1); }
-.guide-card-item:hover .guide-arrow { transform: translateX(3px); }
+.guide-card-item .guide-arrow { transition: transform 180ms cubic-bezier(0.23, 1, 0.32, 1); }
+@media (hover: hover) and (pointer: fine) {
+  .guide-card-item:hover { transform: translateY(-1.5px); }
+  .guide-card-item:hover .guide-arrow { transform: translateX(3px); }
+}
 
 /* ── User guide reading layout (GuidePage.tsx) ─────────────────────────── */
 .guide-read { font-size: 16px; line-height: 1.6; color: var(--color-ink-68); }
@@ -385,7 +402,8 @@ body {
 
 @media (prefers-reduced-motion: reduce) {
   .skeleton, .flyout-in, .panel-reveal, .dialog[open], .dialog[open]::backdrop,
-  .guide-banner-in { animation: none; }
+  .guide-banner-in, .route-enter, .modal-enter, .backdrop-enter { animation-name: fade-only; }
+  .skeleton { animation: none; }
   /* app chrome + pages only — the landing page owns its own motion rules */
   .app-shell *, .app-shell *::before, .app-shell *::after {
     animation-duration: .01ms !important; animation-iteration-count: 1 !important;

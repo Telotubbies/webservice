@@ -58,6 +58,22 @@ export interface PlanImage {
 
 export type PlanKind = 'top' | 'front';
 export type XrayMode = 'off' | 'all' | 'others';
+export type ShadingMode = 'studio' | 'polygons' | 'wireframe';
+
+export interface SceneStats {
+  triangles: number;
+  vertices: number;
+  meshes: number;
+  drawCalls: number;
+  fps: number;
+  part?: {
+    label: string;
+    triangles: number;
+    vertices: number;
+    meshes: number;
+    size: [number, number, number];
+  };
+}
 
 type Behavior = 'spin' | 'belt' | 'level' | 'open' | 'tint' | 'flow' | 'slide';
 const BEHAVIOR: Record<string, Behavior> = {
@@ -132,6 +148,10 @@ export interface LineSceneView {
   plan(kind: PlanKind, widthPx: number): PlanImage;
   /** see-through plant; 'others' keeps the given part solid */
   setXray(mode: XrayMode, partKey?: string | null): void;
+  /** switch surface shading / polygon inspection mode (studio | polygons | wireframe) */
+  setShading(mode: ShadingMode): void;
+  /** live geometry/polygon counts & renderer stats */
+  getStats(selectedKey?: string | null): SceneStats;
   /** show only this part (null = show all) */
   isolate(partKey: string | null): void;
   hidePart(partKey: string, hidden: boolean): void;
@@ -148,6 +168,8 @@ export interface LineSceneView {
 export interface SceneInput {
   url: string;
   parts: PlantPart[];
+  /** Merge static scenery & equipment sub-meshes by material to cut draw calls ~50-100x (true in viewer, false in node-mapping editor). */
+  optimizeDrawCalls?: boolean;
 }
 
 // ── Palette — read tokens at runtime so the 3D surface follows the theme ─────
@@ -286,17 +308,19 @@ export async function buildScene(canvas: HTMLCanvasElement, input: SceneInput): 
     ok: palette.col('--sev-ok', '#1c9a67'),
   };
 
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+  const hiDpr = Math.min(window.devicePixelRatio || 1, 1.5);
+  const dragDpr = Math.min(1, hiDpr);
+  renderer.setPixelRatio(hiDpr);
   renderer.setClearColor(C.panel, 1);
 
   const scene = new THREE.Scene();
   scene.background = C.panel.clone();
-  scene.fog = new THREE.Fog(C.panel.clone(), 40, 70); // plant crisp, yard reads as soft silhouettes
+  scene.fog = new THREE.Fog(C.panel.clone(), 55, 115); // plant crisp, yard reads as soft silhouettes
 
-  // ── Ortho ~30° iso camera (elevation 30°, azimuth 45°) ──
+  // ── Ortho ~30° iso camera (elevation 30°, azimuth 45°) — negative near avoids close-up clipping ──
   const target0 = new THREE.Vector3(2, 3, -5);
-  const camera = new THREE.OrthographicCamera(-VIEW_H, VIEW_H, VIEW_H, -VIEW_H, 0.1, 140);
+  const camera = new THREE.OrthographicCamera(-VIEW_H, VIEW_H, VIEW_H, -VIEW_H, -80, 260);
   camera.position.set(
     target0.x + Math.cos(Math.PI / 6) * Math.SQRT1_2 * 34,
     target0.y + Math.sin(Math.PI / 6) * 34,
@@ -307,11 +331,11 @@ export async function buildScene(canvas: HTMLCanvasElement, input: SceneInput): 
   const controls = new OrbitControls(camera, canvas);
   controls.target.copy(target0);
   controls.enableDamping = true;
-  controls.dampingFactor = 0.09;
-  controls.minPolarAngle = 0.35;          // stay above grazing angles
-  controls.maxPolarAngle = 1.3;           // …and below top-down
-  controls.minZoom = 0.5;
-  controls.maxZoom = 12;
+  controls.dampingFactor = 0.11;
+  controls.minPolarAngle = 0.05;          // allow steep top-down polygon inspection
+  controls.maxPolarAngle = Math.PI / 2 - 0.02;
+  controls.minZoom = 0.45;
+  controls.maxZoom = 28;                  // close-up polygon & bolt-level inspection
   controls.update();
   controls.saveState();
 
@@ -377,15 +401,31 @@ export async function buildScene(canvas: HTMLCanvasElement, input: SceneInput): 
 
   // Source is usually in mm — normalize the footprint, then ground-place
   // centred behind the origin. Everything is scenery (raycast off) except the
-  // nodes bound to equipment.
+  // nodes bound to equipment. Also precompute polygon counts once on load.
+  let baseTriangles = 0;
+  let baseVertices = 0;
+  let baseMeshes = 0;
+  const geomCounts = (m: THREE.Mesh) => {
+    const g = m.geometry;
+    const pos = g.getAttribute('position');
+    const verts = pos ? pos.count : 0;
+    const tris = g.index ? Math.floor(g.index.count / 3) : Math.floor(verts / 3);
+    return { tris, verts };
+  };
   yard.traverse((o) => {
     noRay(o);
     const m = o as THREE.Mesh;
     if (!m.isMesh) return;
+    const { tris, verts } = geomCounts(m);
+    baseTriangles += tris;
+    baseVertices += verts;
+    baseMeshes += 1;
+    m.geometry.computeBoundingBox();
+    m.geometry.computeBoundingSphere();
     for (const mat of Array.isArray(m.material) ? m.material : [m.material]) {
       const sm = mat as THREE.MeshStandardMaterial;
-      sm.roughness = 0.9;
-      sm.metalness = 0;
+      sm.roughness = 0.64;
+      sm.metalness = 0.16;
       if (sm.transparent) sm.depthWrite = false;
       sm.needsUpdate = true;
     }
@@ -423,9 +463,146 @@ export async function buildScene(canvas: HTMLCanvasElement, input: SceneInput): 
   let isolateKey: string | null = null;
   const hiddenKeys = new Set<string>();
   const meshPart = new Map<THREE.Object3D, string>();   // every mesh of a mapped node -> part key
+  const batchedScenery = new THREE.Group();
+  batchedScenery.name = '__batched_scenery';
+  scene.add(batchedScenery);
 
-  const eachMesh = (fn: (m: THREE.Mesh) => void) => yard.traverse((o) => { if ((o as THREE.Mesh).isMesh) fn(o as THREE.Mesh); });
+  const eachMesh = (fn: (m: THREE.Mesh) => void) => {
+    yard.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (m.isMesh && !m.userData._batched) fn(m);
+    });
+    batchedScenery.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (m.isMesh) fn(m);
+    });
+    for (const e of equipment) {
+      for (const n of e.nodes) {
+        if (n.userData._batchedMesh && (n as THREE.Mesh).isMesh) fn(n as THREE.Mesh);
+      }
+    }
+  };
   const matsOf = (m: THREE.Mesh) => (Array.isArray(m.material) ? m.material : [m.material]) as THREE.MeshStandardMaterial[];
+
+  // Merge a list of single-material meshes into one world-baked BufferGeometry per material.
+  // IMPORTANT: Never call `m.geometry.clone()` on Meshopt/GLTF meshes — they share giant
+  // InterleavedBuffers, so cloning per-mesh duplicates megabytes thousands of times.
+  // Instead, copy only each mesh's own vertex slice directly into one pre-sized Float32Array
+  // + Uint32Array per material bucket (~120 ms total, drops ~6,300 draw calls -> ~80).
+  const mergeMeshGroup = (meshes: THREE.Mesh[], targetParent: THREE.Object3D, partKey?: string): THREE.Mesh[] => {
+    const buckets = new Map<string, { mat: THREE.Material; meshes: THREE.Mesh[]; hasUv: boolean; vertCount: number; indexCount: number }>();
+    const matIds = new Map<THREE.Material, number>();
+    let nextMatId = 1;
+    for (const m of meshes) {
+      if (!m.geometry || Array.isArray(m.material)) continue;
+      const g = m.geometry;
+      const pos = g.getAttribute('position');
+      if (!pos || pos.count === 0) continue;
+      let mid = matIds.get(m.material);
+      if (!mid) { mid = nextMatId++; matIds.set(m.material, mid); }
+      const hasUv = !!g.getAttribute('uv');
+      const bKey = `${mid}:${hasUv ? 1 : 0}`;
+      let b = buckets.get(bKey);
+      if (!b) { b = { mat: m.material, meshes: [], hasUv, vertCount: 0, indexCount: 0 }; buckets.set(bKey, b); }
+      b.meshes.push(m);
+      b.vertCount += pos.count;
+      b.indexCount += g.index ? g.index.count : pos.count;
+    }
+    const created: THREE.Mesh[] = [];
+    const vTmp = new THREE.Vector3();
+    const nTmp = new THREE.Vector3();
+    const nMat = new THREE.Matrix3();
+    for (const b of buckets.values()) {
+      if (b.meshes.length < 2 || b.vertCount === 0) continue;
+      const positions = new Float32Array(b.vertCount * 3);
+      const normals = new Float32Array(b.vertCount * 3);
+      const uvs = b.hasUv ? new Float32Array(b.vertCount * 2) : null;
+      const indices = new Uint32Array(b.indexCount);
+      let vOff = 0;
+      let iOff = 0;
+      let missingNormal = false;
+      for (const m of b.meshes) {
+        const g = m.geometry;
+        const pos = g.getAttribute('position');
+        const norm = g.getAttribute('normal');
+        const uv = uvs ? g.getAttribute('uv') : null;
+        const count = pos.count;
+        const mw = m.matrixWorld;
+        nMat.getNormalMatrix(mw);
+        const detNeg = mw.determinant() < 0;
+        for (let i = 0; i < count; i++) {
+          vTmp.fromBufferAttribute(pos, i).applyMatrix4(mw);
+          const p3 = (vOff + i) * 3;
+          positions[p3] = vTmp.x;
+          positions[p3 + 1] = vTmp.y;
+          positions[p3 + 2] = vTmp.z;
+          if (norm) {
+            nTmp.fromBufferAttribute(norm, i).applyMatrix3(nMat).normalize();
+            normals[p3] = nTmp.x;
+            normals[p3 + 1] = nTmp.y;
+            normals[p3 + 2] = nTmp.z;
+          } else {
+            missingNormal = true;
+          }
+          if (uvs && uv) {
+            const p2 = (vOff + i) * 2;
+            uvs[p2] = uv.getX(i);
+            uvs[p2 + 1] = uv.getY(i);
+          }
+        }
+        const idx = g.index;
+        if (idx) {
+          const ic = idx.count;
+          if (detNeg) {
+            // Preserve outward winding order for mirrored SketchUp component instances
+            for (let i = 0; i + 2 < ic; i += 3) {
+              indices[iOff + i] = idx.getX(i) + vOff;
+              indices[iOff + i + 1] = idx.getX(i + 2) + vOff;
+              indices[iOff + i + 2] = idx.getX(i + 1) + vOff;
+            }
+          } else {
+            for (let i = 0; i < ic; i++) indices[iOff + i] = idx.getX(i) + vOff;
+          }
+          iOff += ic;
+        } else {
+          if (detNeg) {
+            for (let i = 0; i + 2 < count; i += 3) {
+              indices[iOff + i] = vOff + i;
+              indices[iOff + i + 1] = vOff + i + 2;
+              indices[iOff + i + 2] = vOff + i + 1;
+            }
+          } else {
+            for (let i = 0; i < count; i++) indices[iOff + i] = vOff + i;
+          }
+          iOff += count;
+        }
+        vOff += count;
+      }
+      const merged = new THREE.BufferGeometry();
+      merged.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+      merged.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
+      if (uvs) merged.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+      merged.setIndex(new THREE.BufferAttribute(indices, 1));
+      if (missingNormal) merged.computeVertexNormals();
+      merged.computeBoundingBox();
+      merged.computeBoundingSphere();
+      const mesh = new THREE.Mesh(merged, b.mat);
+      mesh.userData._batchedMesh = true;
+      if (partKey !== undefined) {
+        mesh.userData.part = partKey;
+        meshPart.set(mesh, partKey);
+      } else {
+        noRay(mesh);
+      }
+      targetParent.add(mesh);
+      created.push(mesh);
+      for (const m of b.meshes) {
+        m.userData._batched = true;
+        m.visible = false;
+      }
+    }
+    return created;
+  };
 
   const applyXray = () => {
     eachMesh((m) => {
@@ -447,7 +624,6 @@ export async function buildScene(canvas: HTMLCanvasElement, input: SceneInput): 
   };
 
   // ── Equipment: mapped parts ──
-  let pickRoots: THREE.Object3D[] = [];
   let equipment: PartRefs[] = [];
   let currentParts: PlantPart[] = [];
   const selMat = new THREE.LineBasicMaterial({ color: C.live });
@@ -484,7 +660,6 @@ export async function buildScene(canvas: HTMLCanvasElement, input: SceneInput): 
       e.pivots?.forEach((p) => { p.rotation.set(0, 0, 0); });
     }
     equipment = [];
-    pickRoots = [];
     meshPart.clear();
   };
 
@@ -510,7 +685,6 @@ export async function buildScene(canvas: HTMLCanvasElement, input: SceneInput): 
           if ((c as THREE.Mesh).isMesh) meshPart.set(c, key);
         });
         driven.push(...cloneMaterials(o));
-        pickRoots.push(o);
       }
       const bb = unionBox(objs);
       const size = bb.getSize(new THREE.Vector3());
@@ -709,6 +883,39 @@ export async function buildScene(canvas: HTMLCanvasElement, input: SceneInput): 
     });
     // place the belt lumps once so a stopped belt still shows its load
     for (const e of equipment) if (e.lumps && e.beltAxis) placeLumps(e);
+
+    // Draw-call batching (Line3DPage viewer): collapses ~6,300 SketchUp sub-meshes down to ~80 draw calls
+    // while keeping 100% of original triangles intact for razor-sharp close-up polygon inspection.
+    if (input.optimizeDrawCalls !== false) {
+      yard.updateWorldMatrix(true, true);
+      // 1. Batch static mapped parts (skip dynamic node-transform parts: slide & spin+self)
+      for (const e of equipment) {
+        const isDynamic = e.behavior === 'slide' || (e.behavior === 'spin' && e.part.params?.self === true);
+        if (isDynamic) continue;
+        const partMeshes: THREE.Mesh[] = [];
+        for (const n of e.nodes) {
+          n.traverse((o) => {
+            const m = o as THREE.Mesh;
+            if (m.isMesh && !m.userData._batched) partMeshes.push(m);
+          });
+        }
+        const merged = mergeMeshGroup(partMeshes, e.root, e.key);
+        if (merged.length > 0) {
+          const remaining = partMeshes.filter((m) => !m.userData._batched);
+          e.nodes = [...merged, ...remaining];
+        }
+      }
+      // 2. Batch all unmapped static scenery meshes grouped by material
+      if (batchedScenery.children.length === 0) {
+        const sceneryMeshes: THREE.Mesh[] = [];
+        yard.traverse((o) => {
+          const m = o as THREE.Mesh;
+          if (m.isMesh && !m.userData._batched && !meshPart.has(m)) sceneryMeshes.push(m);
+        });
+        mergeMeshGroup(sceneryMeshes, batchedScenery);
+      }
+    }
+
     applyXray();
     applyVisibility();
   };
@@ -815,15 +1022,102 @@ export async function buildScene(canvas: HTMLCanvasElement, input: SceneInput): 
     needsRender = true;
   };
 
-  // ── Editor highlight ──
+  // ── Editor highlight & Polygon inspection shading ──
   let hiCage: THREE.LineSegments | null = null;
+  let shadingMode: ShadingMode = 'studio';
+  let selectedWireGroup: THREE.Group | null = null;
+  let selectedWireKey: string | null = null;
+  const polyOverlayMat = new THREE.MeshBasicMaterial({
+    color: 0x0071e3,
+    wireframe: true,
+    transparent: true,
+    opacity: 0.45,
+    depthTest: true,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
+  });
 
-  // ── Runtime state ──
+  const applyShadingToMats = (mats: THREE.MeshStandardMaterial[]) => {
+    const flat = shadingMode === 'polygons';
+    const wire = shadingMode === 'wireframe';
+    for (const sm of mats) {
+      if (sm.flatShading !== flat || sm.wireframe !== wire) {
+        sm.flatShading = flat;
+        sm.wireframe = wire;
+        sm.needsUpdate = true;
+      }
+    }
+  };
+
+  const applyShading = () => {
+    eachMesh((m) => applyShadingToMats(matsOf(m)));
+    for (const mp of mountedProps.values()) applyShadingToMats(mp.mats);
+    rebuildSelectedWire(selectedWireKey, true);
+  };
+
+  const rebuildSelectedWire = (key: string | null, force = false) => {
+    if (!force && key === selectedWireKey) return;
+    selectedWireKey = key;
+    if (selectedWireGroup) {
+      scene.remove(selectedWireGroup);
+      selectedWireGroup = null;
+    }
+    if (shadingMode !== 'polygons' || !key) return;
+    const eq = equipment.find((x) => x.key === key);
+    if (!eq) return;
+    const grp = new THREE.Group();
+    noRay(grp);
+    for (const rootObj of eq.nodes) {
+      rootObj.updateWorldMatrix(true, true);
+      rootObj.traverse((o) => {
+        const m = o as THREE.Mesh;
+        if (!m.isMesh || !m.geometry) return;
+        // Share the source BufferGeometry (zero extra vertex allocation!) with wireframe material
+        const w = new THREE.Mesh(m.geometry, polyOverlayMat);
+        w.matrixAutoUpdate = false;
+        w.matrix.copy(m.matrixWorld);
+        w.matrixWorldNeedsUpdate = true;
+        noRay(w);
+        grp.add(w);
+      });
+    }
+    scene.add(grp);
+    selectedWireGroup = grp;
+  };
+
+  // ── Runtime state + adaptive DPR while grabbing/orbiting (eliminates drag stutter/freeze) ──
   const state = { reduceMotion: false, phase: 0, preview: false, simSpeed: 1 };
   let needsRender = true;
   let flyTo: { t: number; from: THREE.Vector3; to: THREE.Vector3; z0: number; z1: number } | null = null;
+  let dprTimer: number | null = null;
+  let smoothFps = 60;
 
-  const hitChain = (clientX: number, clientY: number, roots_: THREE.Object3D[]): THREE.Object3D | null => {
+  const onControlsStart = () => {
+    // Never fight the user's grab with an active camera flyTo animation
+    flyTo = null;
+    if (dprTimer !== null) { window.clearTimeout(dprTimer); dprTimer = null; }
+    if (renderer.getPixelRatio() !== dragDpr) {
+      renderer.setPixelRatio(dragDpr);
+    }
+    needsRender = true;
+  };
+  const onControlsChange = () => { needsRender = true; };
+  const onControlsEnd = () => {
+    if (dprTimer !== null) window.clearTimeout(dprTimer);
+    dprTimer = window.setTimeout(() => {
+      dprTimer = null;
+      if (renderer.getPixelRatio() !== hiDpr) {
+        renderer.setPixelRatio(hiDpr);
+        needsRender = true;
+      }
+    }, 140);
+  };
+  controls.addEventListener('start', onControlsStart);
+  controls.addEventListener('change', onControlsChange);
+  controls.addEventListener('end', onControlsEnd);
+
+  const makeRay = (clientX: number, clientY: number): THREE.Raycaster | null => {
     const r = canvas.getBoundingClientRect();
     if (!r.width || !r.height) return null;
     const ndc = new THREE.Vector2(
@@ -832,8 +1126,24 @@ export async function buildScene(canvas: HTMLCanvasElement, input: SceneInput): 
     );
     const ray = new THREE.Raycaster();
     ray.setFromCamera(ndc, camera);
-    const hits = ray.intersectObjects(roots_, true).filter((h) => h.object.visible);
-    return hits.length ? hits[0].object : null;
+    return ray;
+  };
+
+  // Lazy-built world Box3 index over all yard meshes for fast editor pickNodeChain()
+  let yardMeshBoxes: Array<{ mesh: THREE.Mesh; box: THREE.Box3 }> | null = null;
+  const getYardMeshBoxes = () => {
+    if (yardMeshBoxes) return yardMeshBoxes;
+    yardMeshBoxes = [];
+    yard.updateWorldMatrix(true, true);
+    yard.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh || !m.geometry) return;
+      if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
+      if (!m.geometry.boundingBox) return;
+      const b = m.geometry.boundingBox.clone().applyMatrix4(m.matrixWorld);
+      yardMeshBoxes!.push({ mesh: m, box: b });
+    });
+    return yardMeshBoxes;
   };
 
   const tmpM = new THREE.Matrix4();
@@ -843,23 +1153,50 @@ export async function buildScene(canvas: HTMLCanvasElement, input: SceneInput): 
 
   const view: LineSceneView = {
     renderer, scene, camera, controls, canvas, nodes, roots,
-    setParts(parts) { buildEquipment(parts); needsRender = true; },
-    setCustomProps(props) { syncCustomProps(props); },
+    setParts(parts) { buildEquipment(parts); applyShading(); needsRender = true; },
+    setCustomProps(props) { syncCustomProps(props); applyShading(); },
     pick(clientX, clientY) {
-      const o = hitChain(clientX, clientY, pickRoots);
-      let n: THREE.Object3D | null = o;
+      const ray = makeRay(clientX, clientY);
+      if (!ray) return null;
+      // Box3 coarse-cull FIRST: avoids scanning 100k+ triangles when clicking empty yard or missing parts
+      const candidates: THREE.Object3D[] = [];
+      for (const e of equipment) {
+        if (isolateKey !== null && e.key !== isolateKey) continue;
+        if (hiddenKeys.has(e.key)) continue;
+        if (ray.ray.intersectsBox(e.bb)) {
+          candidates.push(...e.nodes);
+        }
+      }
+      if (!candidates.length) return null;
+      const hits = ray.intersectObjects(candidates, true).filter((h) => h.object.visible);
+      if (!hits.length) return null;
+      let n: THREE.Object3D | null = hits[0].object;
       while (n && n.userData.part === undefined) n = n.parent;
       return n ? (n.userData.part as string) : null;
     },
     pickNodeChain(clientX, clientY) {
-      // the editor needs EVERY mesh pickable, not just mapped parts
+      const ray = makeRay(clientX, clientY);
+      if (!ray) return null;
+      // Coarse Box3 cull across all 10k+ yard meshes before running triangle raycast
+      const candidates: THREE.Mesh[] = [];
+      for (const item of getYardMeshBoxes()) {
+        if (item.mesh.visible && ray.ray.intersectsBox(item.box)) {
+          candidates.push(item.mesh);
+        }
+      }
+      if (!candidates.length) return null;
       const stash: [THREE.Object3D, THREE.Object3D['raycast']][] = [];
-      yard.traverse((o) => { if (Object.prototype.hasOwnProperty.call(o, 'raycast')) { stash.push([o, o.raycast]); Reflect.deleteProperty(o, 'raycast'); } });
-      const hit = hitChain(clientX, clientY, [yard]);
+      for (const m of candidates) {
+        if (Object.prototype.hasOwnProperty.call(m, 'raycast')) {
+          stash.push([m, m.raycast]);
+          Reflect.deleteProperty(m, 'raycast');
+        }
+      }
+      const hits = ray.intersectObjects(candidates, false);
       for (const [o, fn] of stash) o.raycast = fn;
-      if (!hit) return null;
+      if (!hits.length) return null;
       const chain: number[] = [];
-      for (let o: THREE.Object3D | null = hit; o && o !== yard; o = o.parent) {
+      for (let o: THREE.Object3D | null = hits[0].object; o && o !== yard; o = o.parent) {
         const idx = objNode.get(o);
         if (idx !== undefined) chain.push(idx);
       }
@@ -950,6 +1287,55 @@ export async function buildScene(canvas: HTMLCanvasElement, input: SceneInput): 
       return { url: cv.toDataURL('image/png'), min, max };
     },
     setXray(mode, partKey = null) { xray = { mode, key: partKey }; applyXray(); needsRender = true; },
+    setShading(mode) { shadingMode = mode; applyShading(); needsRender = true; },
+    getStats(selectedKey = null) {
+      let propTris = 0;
+      let propVerts = 0;
+      let propMeshes = 0;
+      for (const mp of mountedProps.values()) {
+        mp.inner.traverse((o) => {
+          const m = o as THREE.Mesh;
+          if (!m.isMesh || !m.geometry) return;
+          const { tris, verts } = geomCounts(m);
+          propTris += tris;
+          propVerts += verts;
+          propMeshes += 1;
+        });
+      }
+      let part: SceneStats['part'];
+      if (selectedKey !== null) {
+        const eq = equipment.find((x) => x.key === selectedKey);
+        if (eq) {
+          let pTris = 0, pVerts = 0, pMeshes = 0;
+          for (const rootObj of eq.nodes) {
+            rootObj.traverse((o) => {
+              const m = o as THREE.Mesh;
+              if (!m.isMesh || !m.geometry) return;
+              const { tris, verts } = geomCounts(m);
+              pTris += tris;
+              pVerts += verts;
+              pMeshes += 1;
+            });
+          }
+          const sz = eq.bb.getSize(new THREE.Vector3());
+          part = {
+            label: eq.part.label,
+            triangles: pTris,
+            vertices: pVerts,
+            meshes: pMeshes,
+            size: [Number(sz.x.toFixed(2)), Number(sz.y.toFixed(2)), Number(sz.z.toFixed(2))],
+          };
+        }
+      }
+      return {
+        triangles: baseTriangles + propTris,
+        vertices: baseVertices + propVerts,
+        meshes: baseMeshes + propMeshes,
+        drawCalls: renderer.info.render.calls,
+        fps: Math.round(smoothFps),
+        part,
+      };
+    },
     isolate(partKey) { isolateKey = partKey; applyVisibility(); needsRender = true; },
     hidePart(partKey, hidden) {
       if (hidden) hiddenKeys.add(partKey); else hiddenKeys.delete(partKey);
@@ -1005,8 +1391,8 @@ export async function buildScene(canvas: HTMLCanvasElement, input: SceneInput): 
             const ang = ph * rpm * 0.10472;
             if (e.spinner) {
               e.spinner.rotation.y = ang;
-              // Realistic motor/blower micro-vibration
-              e.spinner.position.y = e.bb.max.y + 0.18 + Math.sin(ph * 38) * 0.008;
+              // Seated flush on motor/blower top with subtle mechanical vibration
+              e.spinner.position.y = e.bb.max.y + 0.06 + Math.sin(ph * 38) * 0.004;
             }
             if (e.pivots) {
               const ax = (e as PartRefs & { spinAxis?: 'x' | 'y' | 'z' }).spinAxis ?? 'y';
@@ -1014,8 +1400,8 @@ export async function buildScene(canvas: HTMLCanvasElement, input: SceneInput): 
             }
             if (e.mix) {
               e.mix.spin.rotation.y = ang * 0.85;
-              // Realistic twin-shaft mixing turbulence heave
-              e.mix.spin.position.y = e.bb.min.y + e.bb.getSize(tmpV).y * 0.35 + Math.sin(ph * 14) * 0.025;
+              // Local-space oscillation around 0 (oriented parent is already positioned at world ctr)
+              e.mix.spin.position.y = Math.sin(ph * 14) * 0.012;
             }
             if (e.lumps && e.beltAxis) {
               const dir = e.part.params?.reverse === true ? -1 : 1;
@@ -1073,11 +1459,25 @@ export async function buildScene(canvas: HTMLCanvasElement, input: SceneInput): 
         }
         changed = true;
       }
-      if (changed) renderer.render(scene, camera);
+      if (changed) {
+        if (dtMs > 0) {
+          const instFps = Math.min(120, 1000 / Math.max(dtMs, 4));
+          smoothFps = smoothFps * 0.85 + instFps * 0.15;
+        }
+        renderer.render(scene, camera);
+      }
       return changed;
     },
     dispose() {
+      if (dprTimer !== null) { window.clearTimeout(dprTimer); dprTimer = null; }
+      controls.removeEventListener('start', onControlsStart);
+      controls.removeEventListener('change', onControlsChange);
+      controls.removeEventListener('end', onControlsEnd);
       controls.dispose();
+      if (selectedWireGroup) { scene.remove(selectedWireGroup); selectedWireGroup = null; }
+      disposeTree(batchedScenery);
+      scene.remove(batchedScenery);
+      polyOverlayMat.dispose();
       clearEquipment();
       scene.traverse((o) => {
         const m = o as THREE.Mesh;
@@ -1104,6 +1504,7 @@ export async function buildScene(canvas: HTMLCanvasElement, input: SceneInput): 
     get equipment() { return equipment; },
     get mountedProps() { return mountedProps; },
     get propSpecs() { return propSpecs; },
+    rebuildSelectedWire,
     state, C, get parts() { return currentParts; },
   };
   return view;
@@ -1114,6 +1515,7 @@ export async function buildScene(canvas: HTMLCanvasElement, input: SceneInput): 
 interface Internals {
   equipment: PartRefs[];
   mountedProps: Map<string, { spec: CustomProp; active: boolean }>;
+  rebuildSelectedWire: (key: string | null) => void;
   state: { reduceMotion: boolean; phase: number; preview: boolean; simSpeed: number };
   C: Record<string, THREE.Color>;
 }
@@ -1126,10 +1528,11 @@ export function partSignals(part: PlantPart): string[] {
 /** Recomputes every part's visual state from the live store — call once per
  *  store flush. Mutates emissive/glow/level fields only; tick() owns motion. */
 export function applyState(view: LineSceneView, store: typeof live, opts: ApplyOpts = {}): void {
-  const { equipment, mountedProps, state, C } = (view as unknown as { _i: Internals })._i;
+  const { equipment, mountedProps, rebuildSelectedWire, state, C } = (view as unknown as { _i: Internals })._i;
   state.reduceMotion = !!opts.reduceMotion;
   state.preview = !!opts.preview;
   state.simSpeed = opts.simSpeed ?? 1;
+  rebuildSelectedWire(opts.selected ?? null);
   const now = Date.now();
   for (const mp of mountedProps.values()) {
     if (opts.preview || !mp.spec.tag) {

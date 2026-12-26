@@ -65,8 +65,8 @@ function ShortcutOverlay({ onClose }: { onClose: () => void }) {
     ['?', t('shortcuts.help')],
   ];
   return (
-    <div className="fixed inset-0 z-50 grid place-items-center bg-black/45" onClick={onClose} role="dialog" aria-modal="true" aria-label={t('shortcuts.title')}>
-      <div className="w-[380px] rounded-[10px] border border-line bg-paper/95 p-4 backdrop-blur-md shadow-[var(--shadow-glass)]" onClick={(e) => e.stopPropagation()}>
+    <div className="backdrop-enter fixed inset-0 z-50 grid place-items-center bg-black/45" onClick={onClose} role="dialog" aria-modal="true" aria-label={t('shortcuts.title')}>
+      <div className="modal-enter w-[380px] rounded-[10px] border border-line bg-paper/95 p-4 backdrop-blur-md shadow-[var(--shadow-glass)]" onClick={(e) => e.stopPropagation()}>
         <div className="mb-3 flex items-center justify-between gap-2">
           <h2 className="text-[15px] font-semibold">{t('shortcuts.title')}</h2>
           <button
@@ -1011,7 +1011,9 @@ export function Shell() {
         {/* No footer strip: health and audit live in the rail and the palette. */}
         <main id="main" tabIndex={-1} className="min-h-[calc(100svh-var(--h-topbar))] outline-none">
           <ConsentBanner />
-          <Outlet />
+          <div key={pathname} className="route-enter">
+            <Outlet />
+          </div>
         </main>
       </div>
       <OfflineBanner />

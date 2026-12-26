@@ -143,28 +143,29 @@ export function LandingShowcase({ lang }: { lang: 'en' | 'th' }) {
         </div>
 
         <div id="sc-panel" role="tabpanel" aria-labelledby={`sc-tab-${cat.id}`} className="sc-panel">
-          <div
-            key={cat.id}
-            onMouseMove={onMove}
-            onMouseLeave={onLeave}
-            data-cat={cat.id}
-            className="sc-banner"
-          >
-            <img src={cat.banner} alt="" aria-hidden="true" />
-            <div className="sc-banner-copy">
-              <h3>{cat.headline[lang]}</h3>
-              <p>{cat.sub[lang]}</p>
-              <Link to={cat.to} className="sc-cta">{cat.cta[lang]} <span aria-hidden>›</span></Link>
-            </div>
-          </div>
-          <div className="sc-hl">
-            {cat.highlights.map((h) => (
-              <div key={h.tag}>
-                <span className="sc-tag mono">{h.tag}</span>
-                <h4>{h.title[lang]}</h4>
-                <p>{h.desc[lang]}</p>
+          <div key={cat.id} className="sc-panel-swap">
+            <div
+              onMouseMove={onMove}
+              onMouseLeave={onLeave}
+              data-cat={cat.id}
+              className="sc-banner"
+            >
+              <img src={cat.banner} alt="" aria-hidden="true" />
+              <div className="sc-banner-copy">
+                <h3>{cat.headline[lang]}</h3>
+                <p>{cat.sub[lang]}</p>
+                <Link to={cat.to} className="sc-cta">{cat.cta[lang]} <span aria-hidden>›</span></Link>
               </div>
-            ))}
+            </div>
+            <div className="sc-hl">
+              {cat.highlights.map((h) => (
+                <div key={h.tag}>
+                  <span className="sc-tag mono">{h.tag}</span>
+                  <h4>{h.title[lang]}</h4>
+                  <p>{h.desc[lang]}</p>
+                </div>
+              ))}
+            </div>
           </div>
         </div>
 

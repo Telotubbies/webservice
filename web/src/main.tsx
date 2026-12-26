@@ -15,8 +15,6 @@ import '@fontsource/noto-sans-thai/700.css';
 import '@fontsource/roboto-mono/400.css';
 import '@fontsource/roboto-mono/500.css';
 import '@fontsource/roboto-mono/600.css';
-import '@fontsource/ibm-plex-mono/400.css';
-import '@fontsource/ibm-plex-mono/600.css';
 import './lib/i18n';
 import './index.css';
 import App from './App.tsx';

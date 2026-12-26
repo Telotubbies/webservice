@@ -25,6 +25,7 @@ from ..iam.auth import OPERATOR_ROLES
 log = logging.getLogger("backend.ws")
 
 QUEUE_MAX = 256
+_MAX_PENDING_FANOUT = 1024
 _DROP_LOG_EVERY = 50
 RESYNC_MIN_S = 5.0  # at most one overflow `resync` notice per client per window
 AUTH_TIMEOUT_S = 5.0
@@ -160,7 +161,7 @@ async def read_auth_frame(ws: WebSocket) -> dict:
         raise WSAuthError("first frame not a text frame")
     try:
         msg = json.loads(message["text"])
-    except json.JSONDecodeError as e:
+    except (json.JSONDecodeError, RecursionError) as e:   # deep nesting -> RecursionError
         raise WSAuthError("auth frame not JSON") from e
     if not isinstance(msg, dict) or msg.get("type") != "auth":
         raise WSAuthError("first frame not auth")
@@ -389,6 +390,14 @@ class WSManager:
             self._schedule_fanout(event, org_id)
 
     def _schedule_fanout(self, event: dict, org_id: UUID | None) -> None:
+        if len(self._pending_publishes) >= _MAX_PENDING_FANOUT:
+            self.total_dropped += 1
+            if self.total_dropped % _DROP_LOG_EVERY == 1:
+                log.warning(
+                    "ws fan-out backpressure — dropping broker publish",
+                    extra={"pending": len(self._pending_publishes), "cap": _MAX_PENDING_FANOUT},
+                )
+            return
         try:
             loop = asyncio.get_running_loop()
         except RuntimeError:

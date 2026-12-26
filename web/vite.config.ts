@@ -30,13 +30,18 @@ export default defineConfig({
   build: {
     // never inline fonts — CSP allows fonts from 'self' only
     assetsInlineLimit: (file) => (/\.(woff2?|ttf|otf)$/.test(file) ? false : undefined),
-    chunkSizeWarningLimit: 650,
+    chunkSizeWarningLimit: 550,
     rollupOptions: {
       output: {
         manualChunks(id) {
+          if (id.includes('node_modules/three/examples/')) return 'vendor-three-addons';
           if (id.includes('node_modules/three/')) return 'vendor-three';
           if (id.includes('node_modules/uplot/')) return 'vendor-uplot';
           if (id.includes('node_modules/motion/') || id.includes('node_modules/framer-motion/')) return 'vendor-motion';
+          if (id.includes('node_modules/@tanstack/react-query/')) return 'vendor-query';
+          if (id.includes('node_modules/oidc-client-ts/')) return 'vendor-oidc';
+          if (id.includes('node_modules/i18next') || id.includes('node_modules/react-i18next')) return 'vendor-i18n';
+          if (id.includes('node_modules/react-markdown/') || id.includes('node_modules/remark-') || id.includes('node_modules/mdast-') || id.includes('node_modules/micromark')) return 'vendor-markdown';
           if (id.includes('node_modules/react/') || id.includes('node_modules/react-dom/') || id.includes('node_modules/react-router')) return 'vendor-react';
           if (id.includes('node_modules/lucide-react/')) return 'vendor-icons';
         },

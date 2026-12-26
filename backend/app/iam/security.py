@@ -43,7 +43,7 @@ from uuid import UUID
 
 import jwt as pyjwt
 
-from ..core import config
+from ..core import bg, config
 from ..core.ratelimit import TieredRateLimiter
 from ..db.context import global_tx, key_tx, set_key_user, user_tx
 from .auth import Principal, dev_principal
@@ -214,10 +214,23 @@ class Security:
         self.apikey_limiter = TieredRateLimiter(window_s=60.0)
 
     _REVOKED_SIDS_MAX = 10_000
+    _AUTHZ_MAX = 10_000
 
     @property
     def revoked_cache_size(self) -> int:
         return len(self._revoked_sids)
+
+    def _put_authz(self, sub: str, rec: _AuthzRec) -> None:
+        self._authz.pop(sub, None)
+        if len(self._authz) >= self._AUTHZ_MAX:
+            now = time.monotonic()
+            expired = [k for k, v in self._authz.items()
+                       if now - v.at >= config.AUTHZ_TTL_S]
+            for k in expired:
+                del self._authz[k]
+            while len(self._authz) >= self._AUTHZ_MAX:
+                self._authz.pop(next(iter(self._authz)))
+        self._authz[sub] = rec
 
     def _mark_revoked(self, sid: str) -> None:
         if not sid:
@@ -365,7 +378,7 @@ class Security:
             if rec and time.monotonic() - rec.at < config.AUTHZ_TTL_S:
                 return rec
             rec = await self._load_authz(sub, claims)
-            self._authz[sub] = rec
+            self._put_authz(sub, rec)
             return rec
 
     async def _load_authz(self, sub: str, claims: dict | None) -> _AuthzRec:
@@ -470,7 +483,7 @@ class Security:
         else:
             # unknown scope — fail closed, flush everything
             self._authz.clear()
-        asyncio.ensure_future(self._handle_ws_event(etype, sid, sub))
+        bg.spawn(self._handle_ws_event(etype, sid, sub), name="authz_ws_event")
 
     async def _handle_ws_event(self, etype, sid, sub) -> None:
         if self._ws is None:
@@ -505,7 +518,7 @@ class Security:
                             if role == Principal.ROLE_NONE:
                                 close = 4403
                             else:
-                                self._authz[sub] = rec
+                                self._put_authz(sub, rec)
                                 client.role = role
                                 client.org_roles = dict(rec.org_roles)
             if close is not None:

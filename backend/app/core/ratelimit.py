@@ -31,12 +31,16 @@ class RateLimiter:
     """
 
     def __init__(self, capacity: int, window_s: float,
-                 idle_ttl_s: float = 900.0, clock=time.monotonic):
+                 idle_ttl_s: float = 900.0, clock=time.monotonic,
+                 max_buckets: int = 50_000):
         if capacity <= 0 or window_s <= 0:
             raise ValueError("capacity and window_s must be positive")
+        if max_buckets <= 0:
+            raise ValueError("max_buckets must be positive")
         self.capacity = float(capacity)
         self.refill_per_s = capacity / window_s
         self.idle_ttl_s = idle_ttl_s
+        self.max_buckets = max_buckets
         self._clock = clock
         self._buckets: dict[str, _Bucket] = {}
         self._lock = asyncio.Lock()
@@ -68,15 +72,27 @@ class RateLimiter:
 
     def _bucket_locked(self, key: str) -> _Bucket:
         now = self._clock()
-        b = self._buckets.get(key)
+        b = self._buckets.pop(key, None)
         if b is None:
+            if len(self._buckets) >= self.max_buckets:
+                self._evict_overflow_locked(now)
             b = _Bucket(tokens=self.capacity, updated=now)
-            self._buckets[key] = b
         else:
             b.tokens = min(self.capacity,
                            b.tokens + (now - b.updated) * self.refill_per_s)
             b.updated = now
+        self._buckets[key] = b
         return b
+
+    def _evict_overflow_locked(self, now: float) -> None:
+        # First drop expired entries; if still at cap under a key-spray flood,
+        # evict the least-recently-touched keys so memory stays O(max_buckets).
+        idle = [k for k, b in self._buckets.items()
+                if now - b.updated > self.idle_ttl_s]
+        for k in idle:
+            del self._buckets[k]
+        while len(self._buckets) >= self.max_buckets:
+            self._buckets.pop(next(iter(self._buckets)))
 
     def _prune_locked(self) -> None:
         now = self._clock()

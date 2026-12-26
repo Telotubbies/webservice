@@ -233,7 +233,7 @@ export function MapEditor() {
         }
         if (dead) return;
         const { buildScene, applyState } = await import('./scene');
-        const built = await buildScene(canvasRef.current!, { url, parts: [] });
+        const built = await buildScene(canvasRef.current!, { url, parts: [], optimizeDrawCalls: false });
         if (dead) { built.dispose(); return; }
         v = built;
         const host = canvasRef.current!.parentElement!;
@@ -241,10 +241,21 @@ export function MapEditor() {
         size();
         ro = new ResizeObserver(size);
         ro.observe(host);
+        let lastVer = -1;
+        let lastPrev = !live3.current.preview;
+        let lastFocus: string | null = '__init__';
         const tick = (now: number, last: number) => {
-          if (v) applyState(v, live, { preview: live3.current.preview, selected: live3.current.focusKey });
-          v?.tick(now - last);
-          raf = requestAnimationFrame((n) => tick(n, now)); };
+          if (!document.hidden && v) {
+            if (live.version !== lastVer || live3.current.preview !== lastPrev || live3.current.focusKey !== lastFocus) {
+              lastVer = live.version;
+              lastPrev = live3.current.preview;
+              lastFocus = live3.current.focusKey;
+              applyState(v, live, { preview: lastPrev, selected: lastFocus });
+            }
+            v.tick(Math.min(now - last, 100));
+          }
+          raf = requestAnimationFrame((n) => tick(n, now));
+        };
         raf = requestAnimationFrame((n) => tick(n, n));
         setParts(loaded);
         setView(built);
@@ -303,7 +314,14 @@ export function MapEditor() {
     finally { setBusy(false); }
   };
 
-  const onCanvasClick = (e: React.MouseEvent) => {
+  const dragStartRef = useRef<{ x: number; y: number } | null>(null);
+  const onCanvasPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    dragStartRef.current = { x: e.clientX, y: e.clientY };
+  };
+  const onCanvasPointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const start = dragStartRef.current;
+    dragStartRef.current = null;
+    if (!start || Math.hypot(e.clientX - start.x, e.clientY - start.y) > 5) return;
     const c = view?.pickNodeChain(e.clientX, e.clientY);
     if (!c) { setChain([]); setSel([]); return; }
     setChain(c); setChainAt(0); setSel([c[0]]);
@@ -379,7 +397,14 @@ export function MapEditor() {
       <div className="grid h-[calc(100svh-88px)] gap-3 p-4 lg:grid-cols-[1fr_380px]">
         <div className="relative min-h-[320px] overflow-hidden rounded-[5px] border border-line bg-paper shadow-card">
           {!view && <div className="absolute inset-0 grid place-items-center"><Skeleton w={220} h={20} /></div>}
-          <canvas ref={canvasRef} className="h-full w-full cursor-crosshair" aria-label={t('line3d.canvasLabel')} onClick={onCanvasClick} />
+          <canvas
+            ref={canvasRef}
+            className="h-full w-full touch-none select-none cursor-crosshair"
+            aria-label={t('line3d.canvasLabel')}
+            onPointerDown={onCanvasPointerDown}
+            onPointerUp={onCanvasPointerUp}
+            onPointerCancel={() => { dragStartRef.current = null; }}
+          />
           <div className="absolute left-3 top-3 flex flex-wrap items-center gap-1 rounded border border-line bg-paper/90 p-1">
             <button type="button" className="btn btn-sm" disabled={!view || busy} onClick={() => void runDetect()}>
               <Icon name="check" size={13} /> {t('plant.editor.autoSetup')}

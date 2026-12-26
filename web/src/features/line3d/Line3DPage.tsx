@@ -15,7 +15,7 @@ import { canAdmin, useRole } from '../../app/session';
 import { PageBar, Card } from '../../shared/ui/Page';
 import { DemoNotice, ErrorState, Skeleton, StaleNotice } from '../../shared/ui/Feedback';
 import { Icon } from '../../shared/ui/Icon';
-import type { LineSceneView, PlanImage, PlanKind, XrayMode } from './scene';
+import type { LineSceneView, PlanImage, PlanKind, SceneStats, ShadingMode, XrayMode } from './scene';
 import { KIT_CATALOG, loadCustomProps, makeProp, saveCustomProps, type CustomProp, type PropAnim } from './customProps';
 import { PartPanel } from './PartPanel';
 import { PlanView } from './PlantPlan';
@@ -43,6 +43,10 @@ export function Line3DPage() {
   const modeRef = useRef<Mode>('3d');
   useEffect(() => { modeRef.current = mode; }, [mode]);
   const [xray, setXray] = useState<XrayMode>('off');
+  const [shading, setShading] = useState<ShadingMode>('studio');
+  const [stats, setStats] = useState<SceneStats | null>(null);
+  const [dragging, setDragging] = useState(false);
+  const pointerDownRef = useRef<{ x: number; y: number } | null>(null);
   const [isolated, setIsolated] = useState<string | null>(null);
   const [simAll, setSimAll] = useState(false);
   const [simSpeed, setSimSpeed] = useState<1 | 2 | 4>(1);
@@ -55,7 +59,10 @@ export function Line3DPage() {
   const ws = useStore(() => live.ws);
   useStore(() => live.alarmRev);
 
-  useEffect(() => { saveCustomProps(siteKey, props); }, [siteKey, props]);
+  useEffect(() => {
+    const id = window.setTimeout(() => saveCustomProps(siteKey, props), 250);
+    return () => window.clearTimeout(id);
+  }, [siteKey, props]);
   useEffect(() => { sceneView?.setCustomProps(props); }, [sceneView, props]);
   const openAlarms = live.alarms.filter((a) => a.state !== 'cleared');
   const hasCritical = openAlarms.some((a) => a.severity === 'critical');
@@ -118,9 +125,19 @@ export function Line3DPage() {
     if (v && applyRef.current) applyRef.current(v, live, { selected: sel, reduceMotion: reduced, preview: simAll, simSpeed });
   }, [ver, sel, ready, reduced, simAll, simSpeed]);
 
-  // view tools: X-ray / isolate act on the scene handle
+  // view tools: X-ray / shading / isolate act on the scene handle
   useEffect(() => { sceneView?.setXray(xray, null); }, [sceneView, xray]);
+  useEffect(() => { sceneView?.setShading(shading); }, [sceneView, shading]);
   useEffect(() => { sceneView?.isolate(isolated); }, [sceneView, isolated]);
+
+  // Refresh lightweight polygon & FPS telemetry every 750ms (and on selection/prop changes)
+  useEffect(() => {
+    if (!sceneView || !ready || mode !== '3d') return;
+    const sample = () => setStats(sceneView.getStats(sel));
+    sample();
+    const id = window.setInterval(sample, 750);
+    return () => window.clearInterval(id);
+  }, [sceneView, ready, mode, sel, props.length, shading]);
 
   // 2D views are rendered once per kind from the loaded scene
   useEffect(() => {
@@ -130,10 +147,18 @@ export function Line3DPage() {
     setPlans((p) => ({ ...p, [kind]: v.plan(kind, 1800) }));
   }, [mode, ready, plans]);
 
-  const pick = (e: React.MouseEvent) => {
+  const onCanvasPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    pointerDownRef.current = { x: e.clientX, y: e.clientY };
+    setDragging(true);
+  };
+  const onCanvasPointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    setDragging(false);
+    const start = pointerDownRef.current;
+    pointerDownRef.current = null;
+    // Skip raycast when user dragged/orbited (> 5px) so grabbing the 3D model never stalls
+    if (!start || Math.hypot(e.clientX - start.x, e.clientY - start.y) > 5) return;
     const v = viewRef.current;
     if (!v) return;
-    // pick() expects CLIENT coordinates — it resolves the canvas rect itself
     setSel(v.pick(e.clientX, e.clientY));
   };
 
@@ -173,6 +198,24 @@ export function Line3DPage() {
               onClick={() => setBuilderOpen((b) => !b)}>
               <Boxes size={13} aria-hidden /> {th ? 'ปั้น / เพิ่มเครื่อง 3D' : '3D Builder'}{props.length > 0 ? ` (${props.length})` : ''}
             </button>
+            <div className="flex overflow-hidden rounded border border-line" role="group" aria-label={th ? 'โหมดโพลีกอน' : 'Polygon shading'}>
+              {([
+                ['studio', th ? 'สตูดิโอ' : 'Studio'],
+                ['polygons', th ? 'โพลีกอน' : 'Polygons'],
+                ['wireframe', th ? 'โครงตาข่าย' : 'Wireframe'],
+              ] as const).map(([m, label]) => (
+                <button
+                  key={m}
+                  type="button"
+                  disabled={mode !== '3d'}
+                  aria-pressed={shading === m}
+                  onClick={() => setShading(m)}
+                  className={`min-h-11 px-2 text-[11px] font-semibold md:min-h-0 md:h-7 ${shading === m ? 'bg-info-soft text-blue' : 'text-ink-68 hover:bg-subtle'}`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
             <button type="button" aria-pressed={xray !== 'off'} disabled={mode !== '3d'}
               className={`btn btn-sm min-h-11 md:min-h-0 ${xray !== 'off' ? '' : 'btn-ghost'}`}
               onClick={() => setXray((m) => (m === 'off' ? 'all' : 'off'))}>
@@ -209,7 +252,7 @@ export function Line3DPage() {
         </div>
       )}
       {mode === 'board' && src.status === 'ready' && <BoardPage src={src} />}
-      <div className={`flex flex-col gap-3 p-4 lg:h-[calc(100svh-88px)] lg:flex-row ${mode === 'board' ? 'hidden' : ''}`}>
+      <div className={`flex flex-col gap-3 p-4 lg:h-[calc(100svh-146px)] lg:flex-row ${mode === 'board' ? 'hidden' : ''}`}>
         <div className="relative min-h-[360px] flex-1 overflow-hidden rounded-[5px] border border-line bg-paper shadow-card lg:h-full lg:min-h-0 lg:min-w-0">
           {failed ? (
             <ErrorState onRetry={() => { setFail(false); setReady(false); src.reload(); }} />
@@ -222,9 +265,11 @@ export function Line3DPage() {
               )}
               <canvas
                 ref={canvasRef}
-                className={`h-full w-full cursor-grab ${mode === '3d' ? '' : 'invisible'}`}
+                className={`h-full w-full touch-none select-none ${dragging ? 'cursor-grabbing' : 'cursor-grab'} ${mode === '3d' ? '' : 'invisible'}`}
                 aria-label={t('line3d.canvasLabel')}
-                onClick={pick}
+                onPointerDown={onCanvasPointerDown}
+                onPointerUp={onCanvasPointerUp}
+                onPointerCancel={() => { pointerDownRef.current = null; setDragging(false); }}
               />
               {mode === 'hmi' && ready && sceneView && (
                 <HmiView parts={src.parts} boxes={boxes} kinds={src.kinds} sel={sel} onSelect={setSel} />
@@ -233,7 +278,37 @@ export function Line3DPage() {
                 <PlanView kind={mode} img={plans[mode]!} view={sceneView} parts={src.parts} sel={sel} onSelect={setSel} />
               )}
               {mode === '3d' && (
-                <p className="pointer-events-none absolute bottom-2 left-3 rounded bg-paper/85 px-2 py-0.5 text-[11px] text-ink-68">{t('line3d.selectHint')}</p>
+                <>
+                  <p className="pointer-events-none absolute bottom-2 left-3 rounded bg-paper/85 px-2 py-0.5 text-[11px] text-ink-68">{t('line3d.selectHint')}</p>
+                  {stats && (
+                    <div
+                      data-poly-hud
+                      className="pointer-events-none absolute right-3 top-2.5 flex flex-col items-end gap-1 rounded-[6px] border border-line bg-paper/92 px-2.5 py-1.5 font-mono text-[10.5px] text-ink-2 shadow-card backdrop-blur-sm"
+                    >
+                      <div className="flex items-center gap-2">
+                        <span>{stats.triangles.toLocaleString()} tris</span>
+                        <span className="text-ink-46">·</span>
+                        <span>{stats.vertices.toLocaleString()} verts</span>
+                        <span className="text-ink-46">·</span>
+                        <span>{stats.meshes.toLocaleString()} meshes</span>
+                        <span className="text-ink-46">·</span>
+                        <span>{stats.drawCalls} calls</span>
+                        <span className="text-ink-46">·</span>
+                        <span className="font-bold text-blue">{stats.fps} fps</span>
+                      </div>
+                      {stats.part && (
+                        <div className="flex items-center gap-2 border-t border-line/80 pt-1 text-[10px] text-ink-3">
+                          <span className="font-semibold text-ink">{stats.part.label}</span>
+                          <span>{stats.part.triangles.toLocaleString()} tris</span>
+                          <span>·</span>
+                          <span>{stats.part.meshes} sub</span>
+                          <span>·</span>
+                          <span>{stats.part.size[0]}×{stats.part.size[1]}×{stats.part.size[2]}m</span>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </>
               )}
             </>
           )}

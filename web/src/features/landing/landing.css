@@ -17,7 +17,7 @@
   --hx-nav-bg: rgba(255, 255, 255, 0.90);
   --hx-mark: #8c93a0;
   --hx-sparkle: #0071e3;
-  --hx-ease: cubic-bezier(0.2, 0, 0, 1);
+  --hx-ease: cubic-bezier(0.23, 1, 0.32, 1);
 
   min-height: 100svh;
   background: var(--hx-ink);
@@ -31,6 +31,59 @@
 
 /* sections stay visible at all times — never trap content at opacity: 0 on fast scroll or anchor jump */
 [data-reveal] { opacity: 1; transform: none; }
+
+/* Compositor-only hero staggered entrance (animation-fill-mode: backwards keeps resting opacity: 1) */
+@keyframes hx-rise {
+  from { opacity: 0; transform: translateY(10px) scale(0.985); }
+  to   { opacity: 1; transform: none; }
+}
+@keyframes hx-fade {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+@keyframes hx-live-pulse {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50%      { transform: scale(1.35); opacity: 0.55; }
+}
+.hx-h1       { animation: hx-rise 280ms var(--hx-ease) 0ms backwards; }
+.hx-hero-sub { animation: hx-rise 280ms var(--hx-ease) 60ms backwards; }
+.hx-hero-cta { animation: hx-rise 280ms var(--hx-ease) 120ms backwards; }
+.vz-stage    { animation: hx-rise 320ms var(--hx-ease) 170ms backwards; }
+.vz-live i   { animation: hx-live-pulse 2.2s var(--hx-ease) infinite; }
+
+.sc-panel-swap { animation: hx-rise 200ms var(--hx-ease) backwards; }
+.cs-faq-a      { animation: hx-rise 180ms var(--hx-ease) backwards; }
+
+.hx-ethos-card, .vz-step, .vz-proto-cell, .sc-card {
+  transition: transform 180ms var(--hx-ease), border-color 160ms var(--hx-ease), box-shadow 180ms var(--hx-ease), background-color 160ms var(--hx-ease);
+}
+.hx-uc-arrow { transition: color 160ms var(--hx-ease), transform 180ms var(--hx-ease); }
+.sc-art      { transition: transform 240ms var(--hx-ease); }
+.sc-tab      { transition: background-color 150ms var(--hx-ease), color 150ms var(--hx-ease), border-color 150ms var(--hx-ease), transform 100ms var(--hx-ease); }
+.sc-tab:active { transform: scale(0.97); }
+
+@media (hover: hover) and (pointer: fine) {
+  .hx-uc-row:hover .hx-uc-arrow { transform: translate(2px, -2px); }
+  .hx-ethos-card:hover, .vz-step:hover, .sc-card:hover {
+    transform: translateY(-2px);
+    border-color: var(--hx-mark);
+    box-shadow: 0 8px 20px var(--hx-shadow);
+  }
+  .vz-proto-cell:hover { transform: translateY(-1.5px); border-color: var(--hx-sparkle); }
+  .sc-card:hover .sc-art { transform: scale(1.03); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hx-h1, .hx-hero-sub, .hx-hero-cta, .vz-stage, .sc-panel-swap, .cs-faq-a {
+    animation-name: hx-fade;
+    animation-delay: 0ms;
+    animation-duration: 160ms;
+  }
+  .vz-live i { animation: none; }
+  .hx-ethos-card, .vz-step, .vz-proto-cell, .sc-card, .sc-art, .hx-uc-arrow, .cs-btn, .sc-tab {
+    transition-duration: 0.01ms !important;
+  }
+}
 
 /* focus discipline */
 .cs-navlink:focus-visible, .cs-login:focus-visible, .cs-mnav-item:focus-visible,

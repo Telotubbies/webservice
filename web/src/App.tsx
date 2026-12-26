@@ -16,21 +16,31 @@ import { NotFoundPage } from './features/misc/NotFoundPage';
 import { getScope } from './lib/scope';
 import { initAuth, restoreSession, completeRedirectCallback, isCallbackPath, authConfig, takeReturnTo } from './features/auth/oidc';
 import { signIn } from './app/session';
-import { Shell } from './app/Shell';
 import { SignInWall } from './features/auth/SignInWall';
-import { Landing } from './features/landing/Landing';
 import { RouteBoundary, RouteError } from './shared/ui/ErrorBoundary';
 import { PageSkeleton } from './shared/ui/Feedback';
-import { OverviewPage } from './features/overview/OverviewPage';
 import type { TagInfo } from './types';
 import { enabled } from './lib/features';
+import { consumeDevUrlAuth } from './lib/urlAuth';
+
+// Dev convenience: capture and strip ?token= / ?demo= once on page load before
+// any fetch fires (prevents Referer/history leaks and survives StrictMode
+// double-effect). Dead-code eliminated in production builds.
+let pendingDevUrlAuth = import.meta.env.DEV && typeof window !== 'undefined'
+  ? consumeDevUrlAuth(window.location, window.history, true)
+  : null;
 
 // Route-level code splitting: every non-index page lazy-loads so the main
 // chunk stays small (three ~160KB gz and chart code stay out of it).
-// Declared in <Routes> order below; the index page and org creation stay
-// eagerly imported above.
+// Declared in <Routes> order below; only org creation stays eagerly
+// imported above.
 
 // ── Public ──
+// Landing is only for signed-out visitors, so keep it (and its CSS) out of the console's main chunk.
+const Landing = lazy(() => import('./features/landing/Landing').then((m) => ({ default: m.Landing })));
+// The signed-in console (shell + overview) stays out of what a signed-out visitor downloads.
+const Shell = lazy(() => import('./app/Shell').then((m) => ({ default: m.Shell })));
+const OverviewPage = lazy(() => import('./features/overview/OverviewPage').then((m) => ({ default: m.OverviewPage })));
 const StatusPage = lazy(() => import('./features/status/StatusPage').then((m) => ({ default: m.StatusPage })));
 
 // ── Line views ──
@@ -178,6 +188,7 @@ function useLiveBoot(tags: TagInfo[] | undefined) {
 
   useEffect(() => {
     const poll = async () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
       try { live.setHealth(await api.health()); } catch { live.setHealth(null); }
       if (canOperate(getSessionRole())) {
         try { live.setSysHealth(await api.systemHealth()); } catch { live.setSysHealth(null); }
@@ -185,10 +196,18 @@ function useLiveBoot(tags: TagInfo[] | undefined) {
         live.setSysHealth(null);
       }
     };
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void poll();
+    };
     void poll();
     const id = setInterval(() => void poll(), 10_000);
+    document.addEventListener('visibilitychange', onVisible);
     startWS();
-    return () => { clearInterval(id); stopWS(); };
+    return () => {
+      clearInterval(id);
+      document.removeEventListener('visibilitychange', onVisible);
+      stopWS();
+    };
   }, []);
 
   useEffect(() => {
@@ -209,7 +228,7 @@ function AuthedApp() {
   useLiveBoot(q.data);
   useEffect(() => { void refreshSession(); }, []);
   useEffect(() => { if (q.isError) live.setSeedError(); }, [q.isError]);
-  return <Shell />;
+  return <Suspense fallback={<div className="grid min-h-svh place-items-center bg-paper"><PageSkeleton rows={2} /></div>}><Shell /></Suspense>;
 }
 
 function Boot() {
@@ -234,14 +253,13 @@ function Boot() {
       } else {
         await restoreSession();
       }
-      // dev convenience: ?token=… or ?demo=operator|viewer signs in directly.
-      // Only reachable when the backend runs APP_ENV=dev (dev_tokens flag).
-      const p = new URLSearchParams(loc.search);
-      const demo = p.get('demo');
-      const tok = p.get('token') ?? (demo ? `demo-${demo}` : null);
-      if (tok && authConfig()?.dev_tokens && !hasToken()) {
-        signIn(tok);
-        navigate(loc.pathname, { replace: true });
+      if (import.meta.env.DEV && pendingDevUrlAuth?.stripped) {
+        const devAuth = pendingDevUrlAuth;
+        pendingDevUrlAuth = null;
+        if (devAuth.token && authConfig()?.dev_tokens && !hasToken()) {
+          signIn(devAuth.token);
+        }
+        navigate(`${loc.pathname}${devAuth.cleanSearch}${loc.hash}`, { replace: true });
       }
       if (!cancelled) setReady(true);
     })();
@@ -254,7 +272,7 @@ function Boot() {
     return <div className="grid min-h-svh place-items-center bg-paper"><PageSkeleton rows={2} /></div>;
   }
   if (!hasToken() || denied) {
-    if (!denied && loc.pathname === '/') return <Landing />;
+    if (!denied && loc.pathname === '/') return <Suspense fallback={<div className="min-h-svh bg-paper" />}><Landing /></Suspense>;
     return <SignInWall denied={denied} />;
   }
   if (noOrg) return <CreateOrgPage />;
@@ -283,7 +301,7 @@ export default function App() {
           <Route element={<Boot />} errorElement={<RouteError />}>
             {/* the plant twin is the console's home; the KPI summary moved to /overview */}
             <Route index element={page(Line3DPage)} />
-            <Route path="overview" element={<RouteBoundary><OverviewPage /></RouteBoundary>} />
+            <Route path="overview" element={page(OverviewPage)} />
             <Route path="wall" element={page(WallPage)} />
             <Route path="live" element={page(LinePage)} />
             <Route path="setup/model" element={page(MapEditor)} />
