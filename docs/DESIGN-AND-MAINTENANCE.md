@@ -250,12 +250,67 @@ DUMP=backups/wds-<ts>.dump ./scripts/ops/restore-drill.sh --yes
 
 ---
 
-## 6. ดัชนีเอกสารทั้งหมดในคลัง (Documentation Index)
+## 6. สรุปรวมเอกสารเดิมทั้งหมด (Legacy ADRs, Data, AI & UX Research)
+
+ส่วนนี้รวบรวมข้อตัดสินใจทางวิศวกรรมที่ยังมีผลบังคับใช้จากเอกสารเดิมทั้งหมดใน `docs/` เพื่อให้ทีมไม่ต้องเปิดไล่อ่านทีละไฟล์
+
+### 6.1 Architecture Decision Records (`docs/adr/0001–0004`)
+
+| ADR | การตัดสินใจหลัก | เหตุผลและผลกระทบสำคัญ |
+| --- | --- | --- |
+| **ADR-0001** | แยกโครงสร้าง Backend เป็นโมดูลตามโดเมน + Alembic baseline migrations | ป้องกันไฟล์ monolith และคุม schema drift ด้วย single head check บน `/readyz` |
+| **ADR-0002** | ใช้ **Native Postgres Monthly Partitions (`PARTITION BY RANGE (ts)`)** แทน TimescaleDB | จากการทดสอบจริง TimescaleDB 2.17 ปฏิเสธทั้ง `compress` และ `continuous aggregates` บนตารางที่เปิด `FORCE-RLS` จึงใช้ตาราง partition รายเดือน + `vn` numeric column + ตาราง rollup `tag_rollup_1m` / `tag_rollup_1h` ที่อยู่ใต้ RLS ปกติ + ฟังก์ชัน `SECURITY DEFINER` (`wds_history_ensure_partitions`, `wds_history_drop_before`) |
+| **ADR-0003** | **Live Reconnect = Subscribe-First → Buffer → REST Snapshot → Drain** (ไม่มี server replay log) | Client ส่ง `ping` ทุก 20s (watchdog 30s), ปิด socket เมื่อพับแท็บ >60s, เก็บ event ระหว่าง resync สูงสุด 2,000 รายการ, ดึง REST snapshot 4 ชุดมาแทนที่สถานะเดิม, ทำ trend backfill ผ่าน `/history` และรองรับ `{"type":"resync","reason":"overflow"}` จาก server (ไม่เกิน 1 ครั้ง/5s) ส่วน close code `4403` หยุด retry อัตโนมัติ |
+| **ADR-0004** | **3-Process Split (`api`/`worker`/`scheduler`) + RabbitMQ Quorum Queues** | แยก HTTP/WS (`api`), MQTT ingest + dynsec + job consumers (`worker`, micro-batch สูงสุด 100 samples/tx), และ cron singleton (`scheduler`, `replicas: 1`) ใช้ RabbitMQ (`wds.events`, `wds.jobs`, `wds.dlx`/`wds.dlq`) โดยยังคง Postgres `jobs` เป็น transactional outbox และคง Edge OT บน MQTT (ไม่เปลี่ยนเป็น AMQP) |
+
+### 6.2 Database Roles & Connection Budget (`docs/db-operations.md`)
+
+- **3 DB Roles ตามหลัก Least Privilege (`infra/postgres/init/01-roles.sh`):**
+  - `wds_owner` — ใช้เฉพาะ one-shot container `migrate` (`alembic upgrade head`) backend ไม่มีสิทธิ์นี้
+  - `wds_app` — API request path อยู่ใต้ `FORCE-RLS` 100% ทุกตารางของ tenant
+  - `wds_system` — ingest, sweeper, relay, dynsec reconciler
+- **งบ Connection Pool (`backend/app/db/pool.py`):** 3 processes × 2 pools (`app` + `system`) × `max_size=8` = สูงสุด **48 connections** อยู่ในกรอบ Postgres prod `max_connections=120` เหลือพื้นที่ให้ Keycloak, `backup` และ ops tools (`statement_timeout=15s`, `idle_in_transaction_session_timeout=30s`)
+
+### 6.3 Aggregate Vision AI & Real PLC Simulators (`docs/aggregate-ai.md`, `docs/plc-sim-setup.md`)
+
+- **Per-Truck Material Decision (ไม่ตัดสินใจรายเฟรม):** ใช้ presence gate + คะแนนโหวต `confidence × area` ตลอดช่วงรถเทวัสดุ, รถที่อยู่สั้นกว่า `min_frames` จะไม่สั่งเขียนค่า, กรณี margin ต่ำจะติดสถานะ `uncertain` ส่งให้คนตรวจ, ค่าตั้งต้นการเขียนลง PLC เป็น **dry-run** เสมอ และหากเปิดเขียนจริงจะเขียน data tag ก่อนส่ง delayed trigger pulse
+- **PLC / Simulator ที่รองรับการทดสอบจริง:** OpenPLC Runtime (Modbus TCP), CODESYS Control Win / Prosys OPC UA Simulation Server (OPC UA), และ Factory I/O (3D Sorting Line)
+
+### 6.4 ผลวิจัย UX/UI และ Ergonomics ที่หล่อหลอมหน้าจอปัจจุบัน (`docs/redesign/`, `docs/research/`)
+
+- **MiroFish × 50 Personas & 8-Hour Shift HCI Research:** ลดแสงจ้าด้วยพื้นผิว `#eceef2`/`#f8f9fb`, ยึดหลัก ISA-101 "เงียบเมื่อปกติ เด่นเฉพาะเมื่อผิดปกติ" (Moving Analog Indicators + ปุ่ม `Abnormal only`), เพิ่มคีย์ลัดกะงาน `1–6` แบบ 0ms และแยกหน้าจอ Operator ออกจาก IT-APM
+- **Accessibility Audit:** คุม Contrast ≥ 4.5:1 (WCAG AA), ปุ่มบนมือถือ ≥ 44px (`min-h-11`), ไม่ใช้สีอย่างเดียวบอกสถานะ (ใช้รูปทรง ● / ◌ / ▲ + ข้อความกำกับคู่กัน) และรองรับ `prefers-reduced-motion` + โหมด `Calm motion`
+
+---
+
+## 7. Security Self-Assessment & Active Risk Register (IEC 62443 + Threat Model)
+
+### 7.1 IEC 62443-3-3 Self-Assessment Summary (Target SL 2 — ไม่ใช่ใบรับรอง)
+
+- **Zones & Conduits:** Control Zone (PLC/CCTV) สื่อสารกับ Edge Zone (`edge-bridge`) เท่านั้น ห้ามต่อตรงไป Cloud Zone; Edge ส่งข้อมูลออกทางเดียวผ่าน MQTT TLS `:8883` หรือ Cloudflare WSS `:443` ด้วย dynsec ACL รายเครื่อง
+- **FR1–FR7 Controls ที่ยืนยันแล้ว:** OIDC RS256-only JWKS fail-closed (`JwtVerifier`), MFA step-up สำหรับคำสั่ง PLC, `FORCE-RLS` แยกองค์กร, SHA-256 hash-chained `audit_log`, AST-safe formula parser (ไม่ใช้ `eval`), `ptscan.py` opcode scan + sandbox `model-converter` (no network, read-only root, non-root, `cap_drop: [ALL]`), AES-GCM sealed data-source secrets, Nginx edge rate-limit/HSTS/CSP และ `secret_scan.py` + `check_pins.py` ผ่าน 0 findings
+
+### 7.2 Active Risk Register & Pre-Deploy Residual Items
+
+รายการความเสี่ยงที่ตรวจพบจริงและยังไม่ควรปิดตาข้ามก่อนขึ้น Production:
+
+| # | ความเสี่ยง / ช่องว่างที่เปิดอยู่ | ระดับ | ผลกระทบ | แนวทางลดความเสี่ยง / แผนปิดงาน |
+| --- | --- | :---: | --- | --- |
+| **R1** | Live Docker Integration / Security Suite (`tests/security/`, `tests/tenancy/`, `tests/integration/`) ยังไม่ได้รันในรอบล่าสุดเพราะ Docker Desktop ปิด | **High** | ยังไม่ได้ยืนยัน header จริงจาก live Nginx container และ live RLS/OIDC flow หลังปรับ `nginx.conf` และ `docker-compose.prod.yml` | เปิด Docker Desktop (หรือรันบน staging Linux host) แล้วรัน `docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build --wait` ตามด้วย `pytest tests/security/ tests/tenancy/ tests/integration/` |
+| **R2** | ค่าที่แก้ไขใน **n8n Network Map** (`wds.topo.v2:<siteId>`) และ **3D Builder** (`wds.twin.props.v1:<siteId>`) เก็บใน `localStorage` | **Medium** | ผู้ใช้คนละเครื่องหรือล้างแคชเบราว์เซอร์จะไม่เห็นผัง/เครื่องจักรที่แต่งเพิ่มร่วมกัน | เพิ่ม REST endpoint จัดเก็บ JSON overlay ผูกกับ `sites` table ใต้ RLS เมื่อเริ่มใช้งานหลายเครื่องพร้อมกัน |
+| **R3** | Garage S3 ใช้ app key ร่วมต่อ bucket (ยังไม่ได้แยก 1 bucket + 1 key ต่อ 1 org) และยังไม่มี per-org byte quota / periodic re-hash job | **Medium** | หาก app credential รั่วจะเข้าถึง object ข้ามองค์กรได้ (แม้ key prefix จะแยกด้วย UUID) | สร้าง bucket+key แยกต่อ org ผ่าน Garage admin API และเพิ่ม quota + sha256 verification job |
+| **R4** | ยังไม่มีระบบแจ้งเตือน Model Drift อัตโนมัติจากอัตรา `review = wrong` และยังไม่มีเอกสาร RTO/RPO ที่ลงนามแล้ว | **Medium** | ความแม่นยำ AI ตกเมื่อหน้างานเปลี่ยนแสง/กล้อง และยังไม่มี SLA กู้คืนระบบเป็นลายลักษณ์อักษร | เพิ่ม rule แจ้งเตือนเมื่อ `%wrong` เกินเกณฑ์ และบันทึกเวลาจริงจาก `restore-drill.sh --yes` เป็น baseline RTO/RPO |
+| **R5** | การรีเซ็ต MFA ของผู้ใช้ยังต้องทำผ่าน Keycloak Admin Console (loopback `:8080`) | **Low** | Backend ไม่มีสิทธิ์ realm-admin โดยตั้งใจเพื่อลด blast radius | คงการออกแบบนี้ไว้และบันทึกขั้นตอนรีเซ็ตใน runbook ของ Platform Admin |
+| **R6** | โมเดล `.pt` ที่ผู้ใช้ภายนอกอัปโหลดยังมีความเสี่ยง residual 0-day ใน PyTorch deserialization แม้มี `ptscan.py` + sandbox | **Low** | Sandbox ปิด network/read-only/3GB คุมความเสียหายไว้แล้ว แต่ควรลดผิวโจมตี | แนะนำลูกค้าอัปโหลดเป็น `.onnx` โดยตรงสำหรับองค์กรที่ไม่ใช่ผู้ดูแลระบบ |
+
+---
+
+## 8. ดัชนีเอกสารทั้งหมดในคลัง (Documentation Index)
 
 | หมวด | เอกสาร | สถานะ |
 | --- | --- | --- |
-| **หลัก (Current)** | [README.md](../README.md), [docs/DESIGN-AND-MAINTENANCE.md](DESIGN-AND-MAINTENANCE.md), [docs/USER-GUIDE.md](USER-GUIDE.md) | ใช้งานหลัก (อัปเดตล่าสุด) |
-| **Deploy & Ops** | [DEPLOY.md](../DEPLOY.md), [docs/PRE-DEPLOY-CHECKLIST.md](PRE-DEPLOY-CHECKLIST.md), [docs/db-operations.md](db-operations.md) | คู่มือขึ้นระบบและฐานข้อมูล |
+| **หลัก (Current)** | [README.md](../README.md), [docs/DESIGN-AND-MAINTENANCE.md](DESIGN-AND-MAINTENANCE.md), [docs/USER-GUIDE.md](USER-GUIDE.md) | เอกสารหลักฉบับรวม (อัปเดตล่าสุด) |
+| **Deploy & Ops** | [DEPLOY.md](../DEPLOY.md), [docs/PRE-DEPLOY-CHECKLIST.md](PRE-DEPLOY-CHECKLIST.md), [docs/db-operations.md](db-operations.md) | คู่มือขึ้นระบบ, preflight และฐานข้อมูล |
 | **Architecture & API** | [CONTRACT.v2.md](../CONTRACT.v2.md), [docs/architecture-enterprise.md](architecture-enterprise.md), [docs/data-architecture.md](data-architecture.md), [mcp-server/README.md](../mcp-server/README.md) | สัญญา API, MQTT, MCP |
-| **Security & ADRs** | [docs/security/iec62443-mapping.md](security/iec62443-mapping.md), [docs/security/storage-and-ai-threat-model.md](security/storage-and-ai-threat-model.md), `docs/adr/0001–0004` | มาตรฐานความปลอดภัยและ ADR |
-| **Historical Research** | `docs/redesign/*.md`, `docs/research/*.md`, `web/DESIGN.md`, `PRODUCT.md`, `CONTRACT.md` | บันทึกงานวิจัยและสเปกรุ่นก่อน (อ้างอิงย้อนหลัง) |
+| **Security & ADRs** | [docs/security/iec62443-mapping.md](security/iec62443-mapping.md), [docs/security/storage-and-ai-threat-model.md](security/storage-and-ai-threat-model.md), `docs/adr/0001–0004` | มาตรฐานความปลอดภัยและ ADR (สรุปรวมไว้ใน §6–§7 แล้ว) |
+| **Historical Archive** | `docs/redesign/*.md`, `docs/research/*.md`, [web/DESIGN.md](../web/DESIGN.md), `PRODUCT.md`, `CONTRACT.md` | บันทึกงานวิจัยและสเปกรุ่นก่อน (เก็บไว้เป็นหลักฐานอ้างอิง) |

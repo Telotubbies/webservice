@@ -32,8 +32,8 @@ describe('parseDevUrlAuth', () => {
   });
 
   test('prefers ?token= over ?demo= and strips both', () => {
-    expect(parseDevUrlAuth('?demo=viewer&token=explicit-tok', true)).toEqual({
-      token: 'explicit-tok',
+    expect(parseDevUrlAuth('?demo=viewer&token=demo-explicit', true)).toEqual({
+      token: 'demo-explicit',
       cleanSearch: '',
       stripped: true,
     });
