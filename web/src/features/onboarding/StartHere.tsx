@@ -25,6 +25,9 @@ import {
 } from './start';
 import './startI18n';
 
+const OPS_ROUTES = ['/live', '/alarms', '/incidents'];
+const isOpsRoute = (p: string) => OPS_ROUTES.some((r) => p === r || p.startsWith(`${r}/`));
+
 export function StartHere() {
   const { t } = useTranslation();
   const role = useRole();
@@ -34,8 +37,7 @@ export function StartHere() {
   const btnRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const [hidden, setHidden] = useState(() => readFlag(HIDDEN_KEY));
-  // First visit: open once, quietly (`explicit` false → focus stays put).
-  const [open, setOpen] = useState(() => !readFlag(SEEN_KEY) && autoOpenAllowed(pathname));
+  const [open, setOpen] = useState(false);
   const [explicit, setExplicit] = useState(false);
   const [picked, setPicked] = useState<StartPath | null>(null);
   const path = picked ?? pathFor(role);
@@ -48,6 +50,28 @@ export function StartHere() {
     staleTime: 60_000,
   });
   const prog = q.data?.steps.length ? progress(q.data.steps) : null;
+  const done = prog != null && prog.done >= prog.total;
+
+  // First visit: open once, quietly (`explicit` false → focus stays put),
+  // never when onboarding is complete or on operational routes.
+  const autoChecked = useRef(false);
+  useEffect(() => {
+    if (autoChecked.current || readFlag(SEEN_KEY)) return;
+    if (!autoOpenAllowed(pathname) || isOpsRoute(pathname)) return;
+    if (orgId != null && !q.isFetched) return;
+    autoChecked.current = true;
+    if (done) return;
+    setOpen(true);
+  }, [pathname, orgId, q.isFetched, done]);
+
+  // Auto-close whenever the route changes.
+  const prevPath = useRef(pathname);
+  useEffect(() => {
+    if (prevPath.current !== pathname) {
+      prevPath.current = pathname;
+      setOpen(false);
+    }
+  }, [pathname]);
 
   useEffect(() => { if (open) writeFlag(SEEN_KEY, true); }, [open]);
   useEffect(() => { if (open && explicit) panelRef.current?.focus(); }, [open, explicit]);
@@ -129,13 +153,12 @@ export function StartHere() {
     </>
   );
 
-  const done = prog != null && prog.done >= prog.total;
   return (
     <>
       {!hidden && (
         <button
           ref={btnRef} type="button" data-rail-btn
-          className="mx-1 mb-1 flex items-center gap-2 rounded px-2 py-1.5 text-left text-[12px] text-white/80 hover:bg-white/5 hover:text-white"
+          className="mx-1 mb-1 flex items-center gap-2 rounded-[6px] px-2 py-1.5 text-left text-[12px] text-[var(--color-chrome-ink-2)] hover:bg-[var(--color-chrome-hover)] hover:text-[var(--color-chrome-ink)]"
           aria-expanded={open} aria-haspopup="dialog"
           onClick={() => { setExplicit(true); setOpen((o) => !o); }}
         >
@@ -146,12 +169,12 @@ export function StartHere() {
                 spoken through the sr-only text below, not a progressbar role */}
             {prog && <span className="sr-only">, {t('start.progressAria', prog)}</span>}
             {prog && !done && (
-              <span className="rail-hide mt-1 block h-1 overflow-hidden rounded bg-white/10" aria-hidden>
+              <span className="rail-hide mt-1 block h-1 overflow-hidden rounded bg-[var(--color-chrome-surface)]" aria-hidden>
                 <span className="block h-full bg-[var(--color-blue-nav)]" style={{ width: `${(prog.done / prog.total) * 100}%` }} />
               </span>
             )}
           </span>
-          {prog && <span className="rail-hide font-mono text-[11px] text-white/65" aria-hidden>{prog.done}/{prog.total}</span>}
+          {prog && <span className="rail-hide font-mono text-[11px] text-[var(--color-chrome-ink-3)]" aria-hidden>{prog.done}/{prog.total}</span>}
         </button>
       )}
       {open && createPortal(panel, document.body)}

@@ -18,10 +18,10 @@ import { DEVICE_TABS } from '../devices/tabs';
 import { applyTemplate, type StepStatus } from './apply';
 import { dsApi, type DataSource } from './api';
 import { ConfigChip, StateChip } from './DataSourcesPage';
-import { configState, templatePlan, type PlanStep } from './logic';
+import { configState, templatePlan, type PlanStep, type SourceTemplate } from './logic';
 import { SourceWizard } from './SourceWizard';
 import { TagTable } from './TagTable';
-import { factoryioSorting } from './templates';
+import { TEMPLATES } from './templates';
 import './i18n';
 
 type Mode = { kind: 'list' } | { kind: 'add' } | { kind: 'edit'; source: DataSource };
@@ -66,13 +66,15 @@ export function GatewayPage() {
   });
 
   const [applying, setApplying] = useState(false);
-  const runTemplate = async () => {
+  const [tplId, setTplId] = useState<string>(TEMPLATES[0].id);
+  const selectedTpl: SourceTemplate = TEMPLATES.find((x) => x.id === tplId) ?? TEMPLATES[0];
+  const runTemplate = async (tpl: SourceTemplate = selectedTpl) => {
     if (!orgId || !site) return;
     setApplying(true); setMsg('');
-    const plan = templatePlan(factoryioSorting, site.code);
+    const plan = templatePlan(tpl, site.code);
     const status: StepStatus[] = plan.map(() => 'pending');
     setProgress({ plan, status: [...status], errors: [] });
-    const res = await applyTemplate(factoryioSorting, plan, { org: orgId, siteId: site.id, siteCode: site.code, edgeId }, (i, s) => {
+    const res = await applyTemplate(tpl, plan, { org: orgId, siteId: site.id, siteCode: site.code, edgeId }, (i, s) => {
       status[i] = s;
       setProgress((p) => p && { ...p, status: [...status] });
     });
@@ -134,10 +136,20 @@ export function GatewayPage() {
               {sources.isLoading ? <SkeletonRows rows={3} /> : items.length === 0 && mode.kind === 'list' && !progress ? (
                 <EmptyState icon="info" title={t('ds.noSources')} body={admin ? t('ds.noSourcesHint') : t('ds.noSourcesViewer')}
                   action={admin ? (
-                    <span className="flex flex-wrap justify-center gap-2">
-                      <button type="button" className="btn" disabled={applying} onClick={() => void runTemplate()}>{t('ds.useTemplate')}</button>
+                    <div className="flex flex-wrap items-center justify-center gap-2">
+                      <select
+                        className="input h-8 text-[12.5px]"
+                        aria-label={t('ds.pickTemplate')}
+                        value={tplId}
+                        onChange={(e) => setTplId(e.target.value)}
+                      >
+                        {TEMPLATES.map((tpl) => (
+                          <option key={tpl.id} value={tpl.id}>{tpl.source.name} ({tpl.tags.length})</option>
+                        ))}
+                      </select>
+                      <button type="button" className="btn" disabled={applying} onClick={() => void runTemplate(selectedTpl)}>{t('ds.applySelectedTemplate')}</button>
                       <button type="button" className="btn btn-ghost" onClick={() => setMode({ kind: 'add' })}>{t('ds.addSource')}</button>
-                    </span>
+                    </div>
                   ) : undefined} />
               ) : items.length > 0 && (
                 <>

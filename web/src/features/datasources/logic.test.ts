@@ -6,7 +6,7 @@ import {
   addressInput, addressPlaceholder, browseToDrafts, configState, csvErrorsFromBody,
   formatAddress, opcuaIssues, parseTagCsv, remapDashboardTag, splitCsv, tagsToCsv, templatePlan,
 } from './logic';
-import { factoryioSorting } from './templates';
+import { factoryioSorting, TEMPLATES } from './templates';
 
 const H = 'line,device,signal,address,type,unit,writable,min,max,scale';
 
@@ -102,6 +102,19 @@ describe('template plan', () => {
   test('rules reference existing tags', () => {
     const paths = new Set(factoryioSorting.tags.map((t) => `${t.line}/${t.device}/${t.signal}`));
     for (const r of factoryioSorting.rules) expect(paths.has(r.path)).toBe(true);
+  });
+  test('all 6 multi-industry templates round-trip CSV and reference valid rule paths', () => {
+    expect(TEMPLATES.length).toBeGreaterThanOrEqual(6);
+    const ids = new Set(TEMPLATES.map((t) => t.id));
+    expect(ids.size).toBe(TEMPLATES.length);
+    for (const tpl of TEMPLATES) {
+      const parsed = parseTagCsv(tagsToCsv(tpl.tags));
+      expect(parsed.errors).toEqual([]);
+      expect(parsed.rows).toEqual(tpl.tags);
+      const paths = new Set(tpl.tags.map((t) => `${t.line}/${t.device}/${t.signal}`));
+      for (const r of tpl.rules) expect(paths.has(r.path)).toBe(true);
+      expect(templatePlan(tpl, 'site1')[0].kind).toBe('source');
+    }
   });
 });
 

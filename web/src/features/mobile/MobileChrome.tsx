@@ -3,6 +3,7 @@
 
 import { NavLink } from 'react-router';
 import { useTranslation } from 'react-i18next';
+import { WifiOff } from 'lucide-react';
 import { useAlarms } from '../alarms/alarms';
 import { DdIcon } from '../../shared/ui/DdIcon';
 import type { DdIconName } from '../../shared/ui/ddicons';
@@ -21,11 +22,11 @@ const TABS: { to: string; key: string; icon: DdIconName; end?: boolean; badge?: 
 export function MobileNav({ onMore, moreOpen }: { onMore: () => void; moreOpen: boolean }) {
   const { t } = useTranslation();
   const { active } = useAlarms();
-  const base = 'relative flex min-h-14 min-w-11 flex-1 flex-col items-center justify-center gap-0.5 px-1 text-[11px] transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-white';
-  const activeTab = 'bg-white/[0.08] font-semibold text-white shadow-[inset_0_2px_0_var(--color-blue-nav)]';
-  const idleTab = 'text-white/65 hover:text-white';
+  const base = 'relative flex min-h-14 min-w-11 flex-1 flex-col items-center justify-center gap-0.5 px-1 text-[11px] transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--color-focus-dark)]';
+  const activeTab = 'bg-[var(--color-chrome-active-bg)] font-semibold text-[var(--color-chrome-active-ink)] shadow-[inset_0_2px_0_var(--color-blue-nav)]';
+  const idleTab = 'text-[var(--color-chrome-ink-2)] hover:text-[var(--color-chrome-ink)]';
   return (
-    <nav aria-label={t('mob.navLabel')} className="chrome fixed inset-x-0 bottom-0 z-30 flex border-t border-white/10 bg-rail pb-[env(safe-area-inset-bottom)] md:hidden">
+    <nav aria-label={t('mob.navLabel')} className="chrome fixed inset-x-0 bottom-0 z-30 flex border-t border-[var(--color-chrome-line)] bg-rail pb-[env(safe-area-inset-bottom)] md:hidden">
       {TABS.map((tab) => (
         <NavLink key={tab.to} to={tab.to} end={tab.end}
           className={({ isActive }) => `${base} ${isActive ? activeTab : idleTab}`}>
@@ -54,7 +55,7 @@ export function OfflineBanner() {
   if (useOnline()) return null;
   return (
     <div role="status" className="fixed inset-x-0 top-10 z-30 flex items-center gap-2 bg-[var(--color-warn)] px-4 py-2 text-[13px] font-semibold text-[var(--color-sev-ink)]">
-      <span aria-hidden>⚠</span> {t('mob.offline')}
+      <WifiOff size={15} className="shrink-0" aria-hidden /> {t('mob.offline')}
     </div>
   );
 }

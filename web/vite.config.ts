@@ -30,6 +30,18 @@ export default defineConfig({
   build: {
     // never inline fonts — CSP allows fonts from 'self' only
     assetsInlineLimit: (file) => (/\.(woff2?|ttf|otf)$/.test(file) ? false : undefined),
+    chunkSizeWarningLimit: 650,
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes('node_modules/three/')) return 'vendor-three';
+          if (id.includes('node_modules/uplot/')) return 'vendor-uplot';
+          if (id.includes('node_modules/motion/') || id.includes('node_modules/framer-motion/')) return 'vendor-motion';
+          if (id.includes('node_modules/react/') || id.includes('node_modules/react-dom/') || id.includes('node_modules/react-router')) return 'vendor-react';
+          if (id.includes('node_modules/lucide-react/')) return 'vendor-icons';
+        },
+      },
+    },
   },
   server: { port: 5199, strictPort: true, proxy },
   preview: { port: 5199, proxy },

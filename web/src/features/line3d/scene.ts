@@ -29,13 +29,16 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { STALE_MS, live } from '../../lib/live';
 import { liveName, liveValue, truthy, type PlantPart } from '../../lib/plantModel';
 import { normSeverity } from '../../shared/ui/Status';
+import { KIT_CATALOG, type CustomProp } from './customProps';
 
 export interface ApplyOpts {
   /** part key (index into the parts array, as a string) */
   selected?: string | null;
   reduceMotion?: boolean;
-  /** editor: run every part as if its signals were on */
+  /** editor / demo: run every mapped & custom machine continuously */
   preview?: boolean;
+  /** animation playback speed multiplier (0.5..4) */
+  simSpeed?: number;
 }
 
 /** One glTF node. `skp*` come from the SketchUp conversion (node extras). */
@@ -113,6 +116,8 @@ export interface LineSceneView {
   roots: number[];
   /** replace the mapped equipment without reloading the model */
   setParts(parts: PlantPart[]): void;
+  /** mount / update modular custom 3D props added by the user */
+  setCustomProps(props: CustomProp[]): void;
   /** equipment pick: part key, or null */
   pick(clientX: number, clientY: number): string | null;
   /** any-geometry pick: node indices from the hit up to its top-level ancestor */
@@ -738,11 +743,83 @@ export async function buildScene(canvas: HTMLCanvasElement, input: SceneInput): 
 
   buildEquipment(input.parts);
 
+  // ── Modular Custom 3D Props ("ปั้นเพิ่มหรือแต่งได้") ──
+  const propGroup = new THREE.Group();
+  scene.add(propGroup);
+  const kitCache = new Map<string, Promise<THREE.Group>>();
+  const kitLoader = new GLTFLoader();
+  kitLoader.setMeshoptDecoder(MeshoptDecoder);
+  interface MountedProp {
+    spec: CustomProp;
+    wrap: THREE.Group;
+    inner: THREE.Group;
+    mats: THREE.MeshStandardMaterial[];
+    active: boolean;
+  }
+  const mountedProps = new Map<string, MountedProp>();
+  let propSpecs: CustomProp[] = [];
+
+  const loadKitModel = (kitId: string): Promise<THREE.Group> => {
+    const hit = kitCache.get(kitId);
+    if (hit) return hit;
+    const item = KIT_CATALOG.find((k) => k.id === kitId);
+    const url = item?.file ?? '/models/kit/machine-window.glb';
+    const p = kitLoader.loadAsync(url).then((g) => {
+      const box3 = new THREE.Box3().setFromObject(g.scene);
+      const ctr = box3.getCenter(new THREE.Vector3());
+      const wrap = new THREE.Group();
+      g.scene.position.set(-ctr.x, -box3.min.y, -ctr.z);
+      wrap.add(g.scene);
+      return wrap;
+    });
+    kitCache.set(kitId, p);
+    return p;
+  };
+
+  const syncCustomProps = (next: CustomProp[]) => {
+    propSpecs = next;
+    const keep = new Set(next.map((p) => p.id));
+    for (const [id, mp] of mountedProps) {
+      if (!keep.has(id)) {
+        propGroup.remove(mp.wrap);
+        mountedProps.delete(id);
+      }
+    }
+    for (const spec of next) {
+      const existing = mountedProps.get(spec.id);
+      if (existing && existing.spec.kitId === spec.kitId) {
+        existing.spec = spec;
+        existing.wrap.position.set(spec.x, spec.y, spec.z);
+        existing.wrap.rotation.y = (spec.rotY * Math.PI) / 180;
+        existing.wrap.scale.setScalar(spec.scale);
+      } else {
+        if (existing) { propGroup.remove(existing.wrap); mountedProps.delete(spec.id); }
+        const wrap = new THREE.Group();
+        const inner = new THREE.Group();
+        wrap.add(inner);
+        wrap.position.set(spec.x, spec.y, spec.z);
+        wrap.rotation.y = (spec.rotY * Math.PI) / 180;
+        wrap.scale.setScalar(spec.scale);
+        propGroup.add(wrap);
+        const entry: MountedProp = { spec, wrap, inner, mats: [], active: true };
+        mountedProps.set(spec.id, entry);
+        void loadKitModel(spec.kitId).then((proto) => {
+          if (mountedProps.get(spec.id) !== entry) return;
+          const clone = proto.clone(true);
+          entry.mats = cloneMaterials(clone);
+          inner.add(clone);
+          needsRender = true;
+        }).catch(() => {});
+      }
+    }
+    needsRender = true;
+  };
+
   // ── Editor highlight ──
   let hiCage: THREE.LineSegments | null = null;
 
   // ── Runtime state ──
-  const state = { reduceMotion: false, phase: 0, preview: false };
+  const state = { reduceMotion: false, phase: 0, preview: false, simSpeed: 1 };
   let needsRender = true;
   let flyTo: { t: number; from: THREE.Vector3; to: THREE.Vector3; z0: number; z1: number } | null = null;
 
@@ -767,6 +844,7 @@ export async function buildScene(canvas: HTMLCanvasElement, input: SceneInput): 
   const view: LineSceneView = {
     renderer, scene, camera, controls, canvas, nodes, roots,
     setParts(parts) { buildEquipment(parts); needsRender = true; },
+    setCustomProps(props) { syncCustomProps(props); },
     pick(clientX, clientY) {
       const o = hitChain(clientX, clientY, pickRoots);
       let n: THREE.Object3D | null = o;
@@ -900,7 +978,8 @@ export async function buildScene(canvas: HTMLCanvasElement, input: SceneInput): 
     },
     invalidate() { needsRender = true; },
     tick(dtMs) {
-      const anim = equipment.some((e) => e.active || e.alarmPulse || e.slideTarget !== null) && !state.reduceMotion;
+      const hasAnimatedProp = [...mountedProps.values()].some((p) => p.active && p.spec.anim !== 'none');
+      const anim = (equipment.some((e) => e.active || e.alarmPulse || e.slideTarget !== null) || hasAnimatedProp) && !state.reduceMotion;
       let changed = needsRender;
       needsRender = false;
       if (flyTo) {
@@ -916,22 +995,31 @@ export async function buildScene(canvas: HTMLCanvasElement, input: SceneInput): 
       }
       if (controls.update()) changed = true;
       if (anim) {
-        state.phase += dtMs;
+        const mult = state.simSpeed || 1;
+        state.phase += dtMs * mult;
         const ph = state.phase / 1000;
-        const dt = dtMs / 1000;
+        const dt = (dtMs / 1000) * mult;
         for (const e of equipment) {
           if (e.active) {
-            const rpm = typeof e.part.params?.rpm === 'number' ? (e.part.params.rpm as number) : 30;
+            const rpm = typeof e.part.params?.rpm === 'number' ? (e.part.params.rpm as number) : 36;
             const ang = ph * rpm * 0.10472;
-            if (e.spinner) e.spinner.rotation.y = ang;
+            if (e.spinner) {
+              e.spinner.rotation.y = ang;
+              // Realistic motor/blower micro-vibration
+              e.spinner.position.y = e.bb.max.y + 0.18 + Math.sin(ph * 38) * 0.008;
+            }
             if (e.pivots) {
               const ax = (e as PartRefs & { spinAxis?: 'x' | 'y' | 'z' }).spinAxis ?? 'y';
               e.pivots.forEach((p) => { p.rotation.set(0, 0, 0); p.rotation[ax] = ang; });
             }
-            if (e.mix) e.mix.spin.rotation.y = ang * 0.6;
+            if (e.mix) {
+              e.mix.spin.rotation.y = ang * 0.85;
+              // Realistic twin-shaft mixing turbulence heave
+              e.mix.spin.position.y = e.bb.min.y + e.bb.getSize(tmpV).y * 0.35 + Math.sin(ph * 14) * 0.025;
+            }
             if (e.lumps && e.beltAxis) {
               const dir = e.part.params?.reverse === true ? -1 : 1;
-              e.beltDist += dt * 0.9 * e.speed * dir;
+              e.beltDist += dt * 1.15 * e.speed * dir;
               placeLumps(e);
             }
           }
@@ -942,7 +1030,7 @@ export async function buildScene(canvas: HTMLCanvasElement, input: SceneInput): 
               let idx = 0;
               for (const s of e.flow.segs) {
                 for (let k = 0; k < s.n && idx < e.flow.mesh.count; k++, idx++) {
-                  const t = (((ph * 0.55 * e.speed * dir + k / s.n) % 1) + 1) % 1;
+                  const t = (((ph * 0.65 * e.speed * dir + k / s.n) % 1) + 1) % 1;
                   tmpV.lerpVectors(s.a, s.b, t);
                   tmpS.setScalar(s.r);
                   tmpM.compose(tmpV, tmpQ, tmpS);
@@ -963,6 +1051,25 @@ export async function buildScene(canvas: HTMLCanvasElement, input: SceneInput): 
           }
           // unacked alarm under-glow pulses ~0.8 Hz
           if (e.alarmPulse) e.glow.material.opacity = 0.18 + 0.28 * (0.5 + 0.5 * Math.sin(ph * Math.PI * 1.6));
+        }
+
+        // Animate user-placed modular 3D props
+        for (const mp of mountedProps.values()) {
+          if (!mp.active || mp.spec.anim === 'none') continue;
+          const sp = ph * (mp.spec.speed || 1);
+          if (mp.spec.anim === 'spin') {
+            mp.inner.rotation.y = sp * 2.2;
+          } else if (mp.spec.anim === 'oscillate') {
+            mp.inner.rotation.y = Math.sin(sp * 1.4) * 0.78;
+          } else if (mp.spec.anim === 'piston') {
+            mp.inner.position.y = Math.abs(Math.sin(sp * 2.6)) * 0.35;
+          } else if (mp.spec.anim === 'vibrate') {
+            mp.inner.position.x = Math.sin(sp * 42) * 0.014;
+            mp.inner.position.z = Math.cos(sp * 37) * 0.014;
+          } else if (mp.spec.anim === 'pulse') {
+            const lift = 0.08 + 0.22 * (0.5 + 0.5 * Math.sin(sp * 3.2));
+            for (const m of mp.mats) { m.emissive.copy(C.live); m.emissiveIntensity = lift; }
+          }
         }
         changed = true;
       }
@@ -994,7 +1101,10 @@ export async function buildScene(canvas: HTMLCanvasElement, input: SceneInput): 
   };
 
   (view as unknown as { _i: object })._i = {
-    get equipment() { return equipment; }, state, C, get parts() { return currentParts; },
+    get equipment() { return equipment; },
+    get mountedProps() { return mountedProps; },
+    get propSpecs() { return propSpecs; },
+    state, C, get parts() { return currentParts; },
   };
   return view;
 }
@@ -1003,7 +1113,8 @@ export async function buildScene(canvas: HTMLCanvasElement, input: SceneInput): 
 
 interface Internals {
   equipment: PartRefs[];
-  state: { reduceMotion: boolean; phase: number; preview: boolean };
+  mountedProps: Map<string, { spec: CustomProp; active: boolean }>;
+  state: { reduceMotion: boolean; phase: number; preview: boolean; simSpeed: number };
   C: Record<string, THREE.Color>;
 }
 
@@ -1015,10 +1126,19 @@ export function partSignals(part: PlantPart): string[] {
 /** Recomputes every part's visual state from the live store — call once per
  *  store flush. Mutates emissive/glow/level fields only; tick() owns motion. */
 export function applyState(view: LineSceneView, store: typeof live, opts: ApplyOpts = {}): void {
-  const { equipment, state, C } = (view as unknown as { _i: Internals })._i;
+  const { equipment, mountedProps, state, C } = (view as unknown as { _i: Internals })._i;
   state.reduceMotion = !!opts.reduceMotion;
   state.preview = !!opts.preview;
+  state.simSpeed = opts.simSpeed ?? 1;
   const now = Date.now();
+  for (const mp of mountedProps.values()) {
+    if (opts.preview || !mp.spec.tag) {
+      mp.active = true;
+    } else {
+      const tv = store.latest.get(liveName(mp.spec.tag));
+      mp.active = !!tv && truthy(tv.v);
+    }
+  }
 
   for (const e of equipment) {
     const b = e.part.bindings;

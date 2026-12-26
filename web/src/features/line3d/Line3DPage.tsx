@@ -7,13 +7,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
+import { Boxes, Gauge, Play, Plus, Trash2 } from 'lucide-react';
 import { live } from '../../lib/live';
 import { useStore } from '../../lib/hooks';
+import { getScope } from '../../lib/scope';
 import { canAdmin, useRole } from '../../app/session';
 import { PageBar, Card } from '../../shared/ui/Page';
 import { DemoNotice, ErrorState, Skeleton, StaleNotice } from '../../shared/ui/Feedback';
 import { Icon } from '../../shared/ui/Icon';
 import type { LineSceneView, PlanImage, PlanKind, XrayMode } from './scene';
+import { KIT_CATALOG, loadCustomProps, makeProp, saveCustomProps, type CustomProp, type PropAnim } from './customProps';
 import { PartPanel } from './PartPanel';
 import { PlanView } from './PlantPlan';
 import { HmiView } from './HmiView';
@@ -24,9 +27,11 @@ import './i18n';
 type Mode = '3d' | 'hmi' | 'board' | 'top' | 'front';
 
 export function Line3DPage() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const th = i18n.language.startsWith('th');
   const role = useRole();
   const src = useSceneSource();
+  const siteKey = getScope()?.siteId ?? 'demo';
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const viewRef = useRef<LineSceneView | null>(null);
   const applyRef = useRef<typeof import('./scene').applyState | null>(null);
@@ -35,13 +40,23 @@ export function Line3DPage() {
   const [sceneView, setSceneView] = useState<LineSceneView | null>(null);
   const [fail, setFail] = useState(false);
   const [mode, setMode] = useState<Mode>('3d');
+  const modeRef = useRef<Mode>('3d');
+  useEffect(() => { modeRef.current = mode; }, [mode]);
   const [xray, setXray] = useState<XrayMode>('off');
   const [isolated, setIsolated] = useState<string | null>(null);
+  const [simAll, setSimAll] = useState(false);
+  const [simSpeed, setSimSpeed] = useState<1 | 2 | 4>(1);
+  const [builderOpen, setBuilderOpen] = useState(false);
+  const [props, setProps] = useState<CustomProp[]>(() => loadCustomProps(siteKey));
+  const [selPropId, setSelPropId] = useState<string | null>(null);
   const [q, setQ] = useState('');
   const [plans, setPlans] = useState<Partial<Record<PlanKind, PlanImage>>>({});
   const ver = useStore(() => live.version);
   const ws = useStore(() => live.ws);
   useStore(() => live.alarmRev);
+
+  useEffect(() => { saveCustomProps(siteKey, props); }, [siteKey, props]);
+  useEffect(() => { sceneView?.setCustomProps(props); }, [sceneView, props]);
   const openAlarms = live.alarms.filter((a) => a.state !== 'cleared');
   const hasCritical = openAlarms.some((a) => a.severity === 'critical');
   // ?part=<label> (the board's control link) selects that part so its panel and control sheet open
@@ -75,13 +90,16 @@ export function Line3DPage() {
         ro = new ResizeObserver(size);
         ro.observe(host);
         const tick = (now: number, last: number) => {
-          view?.tick(now - last);
+          // Performance: skip WebGL frame work while tab is hidden or user is on 2D/HMI/Board mode
+          if (!document.hidden && modeRef.current === '3d') {
+            view?.tick(Math.min(now - last, 100));
+          }
           raf = requestAnimationFrame((n) => tick(n, now));
         };
         raf = requestAnimationFrame((n) => tick(n, n));
         setSceneView(v);
         setReady(true);
-        applyState(v, live, { reduceMotion: reduced });
+        applyState(v, live, { reduceMotion: reduced, preview: simAll, simSpeed });
       });
     }).catch(() => { if (!dead) setFail(true); });
     return () => {
@@ -92,13 +110,13 @@ export function Line3DPage() {
       viewRef.current = null;
       setSceneView(null);
     };
-  }, [src.status, src.url, src.parts, reduced]);
+  }, [src.status, src.url, src.parts, reduced]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // shade the scene on every live flush
+  // shade the scene on every live flush or simulation control change
   useEffect(() => {
     const v = viewRef.current;
-    if (v && applyRef.current) applyRef.current(v, live, { selected: sel, reduceMotion: reduced });
-  }, [ver, sel, ready, reduced]);
+    if (v && applyRef.current) applyRef.current(v, live, { selected: sel, reduceMotion: reduced, preview: simAll, simSpeed });
+  }, [ver, sel, ready, reduced, simAll, simSpeed]);
 
   // view tools: X-ray / isolate act on the scene handle
   useEffect(() => { sceneView?.setXray(xray, null); }, [sceneView, xray]);
@@ -129,7 +147,6 @@ export function Line3DPage() {
     <>
       <PageBar
         title={t('plant.title')}
-        lede={t('plant.lede')}
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <div className="flex overflow-hidden rounded border border-line" role="group" aria-label={t('plant.view')}>
@@ -140,6 +157,22 @@ export function Line3DPage() {
                 </button>
               ))}
             </div>
+            <button type="button" aria-pressed={simAll} disabled={mode !== '3d'}
+              className={`btn btn-sm min-h-11 md:min-h-0 ${simAll ? '' : 'btn-ghost'}`}
+              onClick={() => setSimAll((v) => !v)}>
+              <Play size={12} aria-hidden /> {th ? 'ขยับเครื่องจักรทั้งหมด' : 'Run mechanics'}
+            </button>
+            <button type="button" disabled={mode !== '3d'}
+              className="btn btn-sm btn-ghost min-h-11 font-mono md:min-h-0"
+              onClick={() => setSimSpeed((s) => (s === 1 ? 2 : s === 2 ? 4 : 1))}
+              title={th ? 'ความเร็วแอนิเมชัน' : 'Animation speed'}>
+              <Gauge size={13} aria-hidden /> {simSpeed}x
+            </button>
+            <button type="button" aria-pressed={builderOpen} disabled={mode !== '3d'}
+              className={`btn btn-sm min-h-11 md:min-h-0 ${builderOpen ? '' : 'btn-ghost'}`}
+              onClick={() => setBuilderOpen((b) => !b)}>
+              <Boxes size={13} aria-hidden /> {th ? 'ปั้น / เพิ่มเครื่อง 3D' : '3D Builder'}{props.length > 0 ? ` (${props.length})` : ''}
+            </button>
             <button type="button" aria-pressed={xray !== 'off'} disabled={mode !== '3d'}
               className={`btn btn-sm min-h-11 md:min-h-0 ${xray !== 'off' ? '' : 'btn-ghost'}`}
               onClick={() => setXray((m) => (m === 'off' ? 'all' : 'off'))}>
@@ -206,6 +239,118 @@ export function Line3DPage() {
           )}
         </div>
         <div className="flex w-full shrink-0 flex-col gap-3 overflow-auto lg:w-[340px]">
+          {builderOpen && mode === '3d' && (
+            <Card title={th ? 'ปั้นเพิ่ม / แต่งเครื่องจักร 3D' : '3D Modular Machine Builder'}>
+              <p className="mb-2 text-[12px] text-ink-3">
+                {th ? 'คลิกเพิ่มโมเดลเครื่องจักรลงบนโรงงาน แล้วปรับตำแหน่ง หมุน ขนาด และแอนิเมชันได้ทันที' : 'Spawn modular 3D machines onto the plant yard and tune position, rotation, scale, and motion live.'}
+              </p>
+              <div className="grid grid-cols-3 gap-1.5">
+                {KIT_CATALOG.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => {
+                      const created = makeProp(item.id, props.length);
+                      setProps((list) => [...list, created]);
+                      setSelPropId(created.id);
+                    }}
+                    className="flex flex-col items-start gap-0.5 rounded-[6px] border border-line bg-ground px-2 py-1.5 text-left text-[11px] font-medium text-ink hover:border-blue hover:bg-info-soft"
+                  >
+                    <span className="inline-flex items-center gap-1 font-semibold text-blue"><Plus size={11} /> {th ? item.labelTh : item.label}</span>
+                  </button>
+                ))}
+              </div>
+
+              {props.length > 0 && (
+                <div className="mt-3 space-y-2 border-t border-line pt-2.5">
+                  <div className="flex flex-wrap gap-1">
+                    {props.map((pr) => (
+                      <button
+                        key={pr.id}
+                        type="button"
+                        onClick={() => setSelPropId(pr.id)}
+                        className={`rounded border px-2 py-0.5 text-[11px] font-semibold ${selPropId === pr.id ? 'border-blue bg-info-soft text-blue' : 'border-line bg-panel text-ink-2'}`}
+                      >
+                        {pr.label}
+                      </button>
+                    ))}
+                  </div>
+                  {(() => {
+                    const active = props.find((x) => x.id === selPropId) ?? props[props.length - 1];
+                    if (!active) return null;
+                    const patchProp = (patch: Partial<CustomProp>) =>
+                      setProps((list) => list.map((x) => (x.id === active.id ? { ...x, ...patch } : x)));
+                    return (
+                      <div className="space-y-2 rounded-[6px] border border-line bg-ground p-2.5 text-[12px]">
+                        <div className="flex items-center gap-1.5">
+                          <input
+                            className="input h-7 flex-1 text-[12px]"
+                            value={active.label}
+                            onChange={(e) => patchProp({ label: e.target.value })}
+                            aria-label="Label"
+                          />
+                          <button
+                            type="button"
+                            className="btn btn-sm btn-ghost text-[var(--color-danger)]"
+                            aria-label={th ? 'ลบโมเดล' : 'Delete prop'}
+                            onClick={() => { setProps((l) => l.filter((x) => x.id !== active.id)); setSelPropId(null); }}
+                          >
+                            <Trash2 size={13} />
+                          </button>
+                        </div>
+                        <div className="grid grid-cols-3 gap-1.5">
+                          {(['x', 'y', 'z'] as const).map((axis) => (
+                            <label key={axis} className="flex flex-col gap-0.5 text-[11px] text-ink-3">
+                              {axis.toUpperCase()} ({active[axis]})
+                              <input
+                                type="range"
+                                min={axis === 'y' ? 0 : -14}
+                                max={axis === 'y' ? 10 : 14}
+                                step={0.2}
+                                value={active[axis]}
+                                onChange={(e) => patchProp({ [axis]: Number(e.target.value) })}
+                              />
+                            </label>
+                          ))}
+                        </div>
+                        <div className="grid grid-cols-2 gap-2">
+                          <label className="flex flex-col gap-0.5 text-[11px] text-ink-3">
+                            {th ? 'หมุน' : 'Rotate'} ({active.rotY}°)
+                            <input type="range" min={0} max={360} step={5} value={active.rotY} onChange={(e) => patchProp({ rotY: Number(e.target.value) })} />
+                          </label>
+                          <label className="flex flex-col gap-0.5 text-[11px] text-ink-3">
+                            {th ? 'ขนาด' : 'Scale'} ({active.scale.toFixed(1)}x)
+                            <input type="range" min={0.5} max={4.5} step={0.1} value={active.scale} onChange={(e) => patchProp({ scale: Number(e.target.value) })} />
+                          </label>
+                        </div>
+                        <div className="grid grid-cols-2 gap-2">
+                          <label className="flex flex-col gap-0.5 text-[11px] text-ink-3">
+                            {th ? 'แอนิเมชัน' : 'Animation'}
+                            <select
+                              className="input h-7 text-[11.5px]"
+                              value={active.anim}
+                              onChange={(e) => patchProp({ anim: e.target.value as PropAnim })}
+                            >
+                              <option value="oscillate">{th ? 'สวิง/แขนกล' : 'Oscillate / Robot'}</option>
+                              <option value="spin">{th ? 'หมุนต่อเนื่อง' : 'Spin'}</option>
+                              <option value="piston">{th ? 'ชักขึ้นลง' : 'Piston stroke'}</option>
+                              <option value="vibrate">{th ? 'สั่นทำงาน' : 'Running vibration'}</option>
+                              <option value="pulse">{th ? 'แสงสแกน' : 'Optical scan pulse'}</option>
+                              <option value="none">{th ? 'นิ่ง' : 'Static'}</option>
+                            </select>
+                          </label>
+                          <label className="flex flex-col gap-0.5 text-[11px] text-ink-3">
+                            {th ? 'ความเร็ว' : 'Speed'} ({active.speed}x)
+                            <input type="range" min={0.25} max={4} step={0.25} value={active.speed} onChange={(e) => patchProp({ speed: Number(e.target.value) })} />
+                          </label>
+                        </div>
+                      </div>
+                    );
+                  })()}
+                </div>
+              )}
+            </Card>
+          )}
           <Card title={part ? part.label : t('faceplate.title')}>
             {/* canvas picking is pointer-only — this list is the keyboard path to
                 the same selection (and the cage highlight) */}

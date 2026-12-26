@@ -13,6 +13,7 @@
   /* bare buttons, tabs and selects on the pages themselves (panel tools, range pickers, tab strips) */
   main button:not(:disabled):not([class*='min-w-6']), main select, main [role='tab'], main nav a { min-height: 44px; }
   main :is(button, [role='tab']):not(.btn):not(.seg *):not([class*='min-w-6']) { min-width: 44px; }
+  button[role='switch'] { min-height: 44px; min-width: 44px; }
 }
 
 /* The line controls are the one place a mis-tap moves a machine: 44px on every device. */
@@ -29,7 +30,9 @@
 ):not(:is([class~='h-4'], [class~='h-5'], [class~='h-6'], [class~='h-7'], [class*='overflow-hidden'], .truncate, [class~='h-5'] *, [class~='h-6'] *, [class~='h-7'] *, [class*='overflow-hidden'] *, .truncate *)) { font-size: 14px; }
 :lang(th) main :is(th, td, dd, dt, label, p, li, button, a) { line-height: 1.55; }
 :lang(th) :is(.overline, .field-label, .btn-sm) { font-size: 14px; }
-:lang(th) :is(.font-mono, .num, code, kbd) { font-family: var(--font-sans); font-variant-numeric: tabular-nums; }
+/* Keep true monospace for numeric values, PLC tags, registers, and shortcuts;
+   Thai glyphs inside mono blocks fall through cleanly to Noto Sans Thai via --font-mono. */
+:lang(th) :is(.font-mono, .num, code, kbd) { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
 :lang(th) .overline, :lang(th) .field-label { letter-spacing: 0; text-transform: none; }
 
 /* Home panels use their own hm-* classes with sizes under 14px; same Thai floor. */

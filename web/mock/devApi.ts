@@ -32,6 +32,9 @@ const insights = [
   { id: 'ins-1', tag: tagName('sort.line1.conv1.temp_c'), kind: 'drift', severity: 'warning', score: 0.82, state: 'open', ts_start: iso(T0 - 40 * 60e3), ts_end: null, detail: { slope_per_h: 2.4 } },
   { id: 'ins-2', tag: tagName('batch.mix.mixer1.current_a'), kind: 'anomaly', severity: 'info', score: 0.61, state: 'open', ts_start: iso(T0 - 15 * 60e3), ts_end: null, detail: { z: 3.1 } },
   { id: 'ins-3', tag: tagName('batch.air.filter1.dp_mbar'), kind: 'drift', severity: 'info', score: 0.57, state: 'open', ts_start: iso(T0 - 5 * H), ts_end: null, detail: { slope_per_h: 0.3, note: 'filter bags loading up' } },
+  { id: 'ins-5', tag: tagName('batch.agg.bin1.level_pct'), kind: 'drift', severity: 'info', score: 0.69, state: 'open', ts_start: iso(T0 - 2 * H), ts_end: null, detail: { slope_per_h: -4.1, note: 'gravel bin draining faster than refill' } },
+  { id: 'ins-6', tag: tagName('sort.line1.motor1.speed_sp'), kind: 'anomaly', severity: 'warning', score: 0.77, state: 'open', ts_start: iso(T0 - 25 * 60e3), ts_end: null, detail: { z: 3.8 } },
+  { id: 'ins-7', tag: tagName('batch.liq.pump1.flow_lpm'), kind: 'drift', severity: 'info', score: 0.52, state: 'open', ts_start: iso(T0 - 3 * H), ts_end: null, detail: { slope_per_h: -0.8 } },
   { id: 'ins-4', tag: tagName('batch.liq.pump1.flow_lpm'), kind: 'flatline', severity: 'warning', score: 0.74, state: 'closed', ts_start: iso(T0 - 20 * H), ts_end: iso(T0 - 19.5 * H), detail: {} },
 ];
 
@@ -52,10 +55,13 @@ function seedCommand(tail: string, value: number | boolean, agoMs: number, user:
   });
 }
 seedCommand('sort.line1.motor1.speed_sp', 36, 22 * 60e3, 'Somchai K. (operator)');
+seedCommand('sort.line1.motor1.speed_sp', 42, 1.5 * H, 'Somchai K. (operator)');
 seedCommand('batch.plant.recipe.cem_target_kg', 320, 2 * H, 'Nok P. (engineer)');
 seedCommand('batch.plant.recipe.water_target_kg', 150, 2 * H + 4 * 60e3, 'Nok P. (engineer)');
+seedCommand('batch.plant.recipe.cem_target_kg', 300, 3 * H, 'Nok P. (engineer)');
 seedCommand('sort.line1.motor1.running', false, 5 * H, 'Somchai K. (operator)');
 seedCommand('sort.line1.motor1.running', true, 5 * H - 12 * 60e3, 'Somchai K. (operator)');
+seedCommand('sort.line1.motor1.speed_sp', 30, 7 * H, 'Somchai K. (operator)');
 seedCommand('sort.line1.motor1.speed_sp', 70, 9 * H, 'Demo operator', 'denied', 'out_of_range: 0–60 Hz');
 seedCommand('batch.plant.auto.enabled', true, 14 * H, 'Nok P. (engineer)', 'timeout', 'edge did not ack within 10 s');
 commands.reverse();
@@ -664,7 +670,14 @@ export async function handle(req: IncomingMessage, res: ServerResponse): Promise
   const cam = /^\/cameras\/([^/]+)\/(stream-url|snapshot|model|rules|classes)$/.exec(rest);
   if (cam) {
     const [, id, what] = cam;
-    if (what === 'stream-url') return send(200, { url: `/api/mock/frame/${id}`, expires_in: 60 });
+    if (what === 'stream-url') {
+      const videoByCam: Record<string, string> = {
+        'cam-1': '/videos/cam-belt-vision.webm',
+        'cam-2': '/videos/cam-plant-yard.webm',
+        'cam-3': '/videos/cam-plc-cabinet.webm',
+      };
+      return send(200, { url: videoByCam[id] ?? '/videos/cam-belt-vision.webm', expires_in: 60 });
+    }
     if (what === 'snapshot') return svg(res, plant.frameSvg(id));
     if (what === 'rules') return send(200, { items: plant.VISION_RULES.filter((r) => r.camera_id === id) });
     if (what === 'model') {

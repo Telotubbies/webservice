@@ -1,7 +1,8 @@
-// Sign-in wall — the landing's noir surface carried into auth: logo top-left,
-// centered "Log in", corner-tick panel with SSO/Google rows, "or log in with
-// a token" divider, dev-token field (APP_ENV=dev), sign-up link and terms
-// line below. Handles the FR-28 no-access state as well as plain sign-in.
+// Sign-in wall — Swiss Precision Instrument v2 auth surface: cool alabaster
+// (or dark) architectural ground, pure-white/panel card with 1px hairline
+// border, Vissointan bird mark + LINE CONSOLE wordmark, Cobalt-Steel primary
+// CTA, OIDC/SSO rows, dev-token form & .dev-demo role cards. Handles the
+// FR-28 no-access state as well as plain sign-in.
 
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -10,8 +11,8 @@ import { refreshSession, signIn, signOut } from '../../app/session';
 import { api, setSessionToken } from '../../lib/api';
 import { setLang } from '../../lib/i18n';
 import { authConfig, signInWithGoogle, signInWithMicrosoft, signInWithSSO } from './oidc';
+import { Box, Cpu, ShieldCheck } from 'lucide-react';
 import { Icon } from '../../shared/ui/Icon';
-import '../landing/landing.css';
 import './auth.css';
 
 // ── Provider marks ───────────────────────────────────────────────────────────
@@ -95,24 +96,76 @@ export function SignInWall({ denied = false }: { denied?: boolean }) {
   };
 
   return (
-    <div className="signin-wall signin-noir">
-      <div className="hx-noise" aria-hidden />
-      {/* Noir backdrop: a tiled pink hairline every 290px + a viewport edge frame. */}
-      <div className="signin-stripes" aria-hidden />
-      <div className="signin-frame" aria-hidden />
+    <div className="signin-wall">
+      <div className="signin-grid" aria-hidden />
 
-      <Link to="/" className="signin-brand">
-        <span className="hx-logo"><span className="hx-logo-mark"><img src="/logo-192.png" alt="" /></span><b>vissointan</b></span>
-      </Link>
-      <span className="signin-lang" role="group" aria-label={t('shell.language')}>
-        <button type="button" lang="en" aria-pressed={i18n.language === 'en'} onClick={() => setLang('en')}>EN</button>
-        <button type="button" lang="th" aria-pressed={i18n.language === 'th'} onClick={() => setLang('th')}>TH</button>
-      </span>
+      <header className="signin-header">
+        <Link to="/" className="signin-brand">
+          <span className="signin-brand-mark"><img src="/logo-192.png" alt="" /></span>
+          <span className="signin-brand-text">
+            <b>vissointan</b>
+            <span className="signin-brand-sub">{t('shell.product')}</span>
+          </span>
+        </Link>
+        <span className="signin-lang" role="group" aria-label={t('shell.language')}>
+          <button type="button" lang="en" aria-pressed={i18n.language === 'en'} onClick={() => setLang('en')}>EN</button>
+          <button type="button" lang="th" aria-pressed={i18n.language === 'th'} onClick={() => setLang('th')}>TH</button>
+        </span>
+      </header>
 
-      <h1 className="signin-title">{denied ? t('access.deniedTitle') : t('auth.title')}</h1>
+      <div className="signin-stage">
+        <div className="signin-shell">
+          <aside className="signin-showcase" aria-label={t('shell.product')}>
+            <div className="signin-showcase-top">
+              <Link to="/" className="signin-brand signin-brand-inv">
+                <span className="signin-brand-mark"><img src="/logo-192.png" alt="" /></span>
+                <span className="signin-brand-text">
+                  <b>vissointan</b>
+                  <span className="signin-brand-sub">{t('shell.product')}</span>
+                </span>
+              </Link>
+              <span className="signin-std-tag">ISA-101 · IEC 62443</span>
+            </div>
 
-      <main className="signin-card">
-        <span className="hx-corners" aria-hidden><i /><i /><i /><i /></span>
+            <div className="signin-preview">
+              <img src="/studio/twin-cad-studio.jpg" alt="" />
+            </div>
+
+            <div className="signin-showcase-copy">
+              <p className="signin-showcase-headline">{t('auth.wallTitle')}</p>
+              <p className="signin-showcase-sub">{t('landing.sub')}</p>
+            </div>
+
+            <ul className="signin-caps" aria-label={t('landing.capsTitle')}>
+              <li className="signin-cap">
+                <span className="signin-cap-ico" aria-hidden="true"><Cpu size={16} /></span>
+                <div className="signin-cap-body">
+                  <span className="signin-cap-title">{t('landing.s3')}</span>
+                  <span className="signin-cap-meta">{t('landing.f6Title')}</span>
+                </div>
+              </li>
+              <li className="signin-cap">
+                <span className="signin-cap-ico" aria-hidden="true"><Box size={16} /></span>
+                <div className="signin-cap-body">
+                  <span className="signin-cap-title">{t('nav.plantTwin')}</span>
+                  <span className="signin-cap-meta">{t('landing.f1Title')}</span>
+                </div>
+              </li>
+              <li className="signin-cap">
+                <span className="signin-cap-ico" aria-hidden="true"><ShieldCheck size={16} /></span>
+                <div className="signin-cap-body">
+                  <span className="signin-cap-title">{t('landing.f2Title')}</span>
+                  <span className="signin-cap-meta">{t('landing.s1')}</span>
+                </div>
+              </li>
+            </ul>
+          </aside>
+
+          <main className="signin-card">
+            <div className="signin-card-head">
+              <h1 className="signin-title">{denied ? t('access.deniedTitle') : t('auth.title')}</h1>
+              {!denied && <p className="signin-subtitle">{t('auth.signInSub')}</p>}
+            </div>
         {denied ? (
           <>
             {/* account state, not an alarm — neutral callout, role=alert so the
@@ -203,7 +256,7 @@ export function SignInWall({ denied = false }: { denied?: boolean }) {
                     aria-invalid={failed} aria-describedby={failed ? 'signin-bad-token' : undefined}
                     autoComplete="off" spellCheck={false}
                   />
-                  <button type="submit" className="signin-choice" disabled={!token.trim() || busy}>
+                  <button type="submit" className={`signin-choice ${cfg.oidc ? '' : 'signin-primary'}`} disabled={!token.trim() || busy}>
                     {busy ? t('auth.signingIn') : t('auth.submit')}
                   </button>
                   {failed && (
@@ -229,7 +282,9 @@ export function SignInWall({ denied = false }: { denied?: boolean }) {
             )}
           </>
         )}
-      </main>
+        </main>
+        </div>
+      </div>
 
       {/* F21: realm self-registration is closed; accounts are created by invitation, so no sign-up entry */}
 

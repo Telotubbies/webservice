@@ -42,10 +42,10 @@ export function ScopePicker() {
       {areas.length > 0 && (
         <Popover.Root open={open} onOpenChange={setOpen}>
           <Popover.Trigger
-            className="hidden h-7 min-w-0 max-w-[220px] items-center gap-1 rounded border border-white/20 bg-white/[0.08] px-2 text-[12px] text-white/85 hover:bg-white/[0.12] lg:flex"
+            className="hidden h-7 min-w-0 max-w-[220px] items-center gap-1 rounded-[6px] border border-[var(--color-chrome-line)] bg-[var(--color-chrome-surface)] px-2 text-[12px] text-[var(--color-chrome-ink)] hover:bg-[var(--color-chrome-hover)] lg:flex"
             aria-label={`${t('shell.scopeLabel')}: ${crumbs.map((c) => c.label).join(' › ') || t('shell.scopeAll')}`}
           >
-            <span aria-hidden className="text-white/45">›</span>
+            <span aria-hidden className="text-[var(--color-chrome-ink-3)]">›</span>
             <span className="truncate">{crumbs.length ? crumbs.map((c) => c.label).join(' › ') : t('shell.scopeAll')}</span>
             <DdIcon name="caret-down" size={10} className="shrink-0 opacity-60" />
           </Popover.Trigger>

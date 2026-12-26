@@ -3,6 +3,7 @@
 // gated by role.
 
 import { Fragment, useEffect, useMemo, useState, type KeyboardEvent } from 'react';
+import { motion } from 'motion/react';
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
 import { NavLink, useNavigate, useSearchParams } from 'react-router';
@@ -17,7 +18,7 @@ import { matchAlarmQuery, useAlarms, needsAck, bucketAlarms, GROUP_BY, type Grou
 import { AlarmDensity, type Bucket } from './AlarmDensity';
 import { ackMany, errText } from './ackAlarm';
 import './i18n';
-import { SeverityBadge, PriorityBadge, QualityMark, normSeverity } from '../../shared/ui/Status';
+import { SeverityBadge, PriorityBadge, QualityMark, normSeverity, type Severity } from '../../shared/ui/Status';
 import { tabNext } from '../../shared/ui/tabKeys';
 import { Card, Table } from '../../shared/ui/Page';
 import { Notice } from '../../shared/ui/Feedback';
@@ -31,6 +32,9 @@ import { TriggeredOnboarding } from '../monitors/TriggeredOnboarding';
 import { AckButton, AlarmCard, StateCell } from './AlarmRow';
 import { ShelvedList } from './ShelvedList';
 import { shelfApi } from './shelfApi';
+import { FacetSidebar, type FacetDef, type FacetSel } from '../../shared/ui/Facets';
+import { SelectionStack, SwipeAction, useMotionOk } from '../../shared/motion';
+import { SPRING } from '../../theme/motion';
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -65,20 +69,26 @@ function ValueCell({ tag, now }: { tag: string; now: number }) {
   );
 }
 
-/** Swipe a card left to acknowledge it. It presses the card's own Ack button,
- *  so busy/error handling is the one place it already lives; the button stays
- *  for anyone who cannot swipe. */
-function swipeToAck(enabled: boolean) {
-  if (!enabled) return {};
-  let x = 0; let y = 0;
-  return {
-    onTouchStart: (e: React.TouchEvent) => { x = e.touches[0].clientX; y = e.touches[0].clientY; },
-    onTouchEnd: (e: React.TouchEvent<HTMLElement>) => {
-      const dx = e.changedTouches[0].clientX - x;
-      const dy = e.changedTouches[0].clientY - y;
-      if (dx < -90 && Math.abs(dy) < 40) e.currentTarget.querySelector<HTMLButtonElement>('button.btn-ack')?.click();
-    },
-  };
+const SEV_BAR = { critical: 'var(--color-danger-bright)', warning: 'var(--color-warn)', info: 'var(--color-line)' } as const;
+
+/** Facet sidebar (lg+) on the shared FacetSidebar: severity toggles (state tabs own state filtering). */
+function AlarmFacets({ sev, onSev, sevCounts }: {
+  sev: Severity | null; onSev: (s: Severity | null) => void;
+  sevCounts: Record<Severity, number>;
+}) {
+  const { t } = useTranslation();
+  const facets: FacetDef[] = [
+    { id: 'sev', title: t('alarms.colSeverity'), values: (['critical', 'warning', 'info'] as const).map((v) => ({ value: v, label: t(`alarms.${v}`), count: sevCounts[v], dot: SEV_BAR[v] })) },
+  ];
+  const sel: FacetSel = { sev: new Set(sev ? [sev] : []) };
+  return (
+    <FacetSidebar
+      facets={facets} sel={sel} className="mb-3 hidden self-start lg:block"
+      onToggle={(_f, v) => onSev(v === sev ? null : (v as Severity))}
+      onClear={() => onSev(null)}
+      viewMore={t('alx.viewMore')} clearLabel={t('common.clear')} searchLabel={t('alx.facets')}
+    />
+  );
 }
 
 // ── Page ─────────────────────────────────────────────────────────────────────
@@ -94,6 +104,7 @@ export function AlarmsPage() {
   const [q, setQ] = useState(() => params.get('q') ?? '');
   const [state, setState] = useState<StateFilter>('active');
   const [win, setWin] = useState<Bucket | null>(null);
+  const [sev, setSev] = useState<Severity | null>(null);
   const { current: eq } = useEquipment();
 
   const signalLabel = (tag: string) => {
@@ -105,10 +116,11 @@ export function AlarmsPage() {
     return all
       .filter((a) => state === 'all' || (state === 'active' ? needsAck(a) : a.state === state))
       .filter((a) => !win || (Date.parse(a.ts) >= win.from && Date.parse(a.ts) < win.to))
+      .filter((a) => !sev || normSeverity(a.severity) === sev)
       .filter((a) => !eq || eq.tags.includes(a.tag))
       .filter((a) => matchAlarmQuery(a, q, signalLabel));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [all, state, q, win, eq, i18n.language]);
+  }, [all, state, q, win, sev, eq, i18n.language]);
 
   const role = useRole();
   // "New rule" links into the admin surface, which gates on the per-org role
@@ -164,6 +176,11 @@ export function AlarmsPage() {
   const unacked = all.filter(needsAck);
   const unackedCrit = unacked.filter((a) => normSeverity(a.severity) === 'critical').length;
   const ackedCount = all.filter((a) => a.state === 'acked').length;
+  const sevCounts = useMemo(() => {
+    const c: Record<Severity, number> = { critical: 0, warning: 0, info: 0 };
+    for (const a of all) if (state === 'all' || (state === 'active' ? needsAck(a) : a.state === state)) c[normSeverity(a.severity)]++;
+    return c;
+  }, [all, state]);
   const ws = useStore(() => live.ws);
   const shelf = useQuery({ queryKey: ['alarm-shelf', orgId], queryFn: () => shelfApi.list(orgId!), enabled: !!orgId, refetchInterval: 30_000, staleTime: 0, refetchOnMount: 'always' });
   const shelfCount = shelf.data ? shelf.data.items.filter((r) => Date.parse(r.shelved_until) > now).length : undefined;
@@ -203,38 +220,53 @@ export function AlarmsPage() {
     e.currentTarget.parentElement?.querySelectorAll<HTMLElement>('[role="tab"]')[next]?.focus();
   };
 
-  const tab = (v: StateFilter, label: string, count?: number, urgent = false) => (
-    <button
-      key={v}
-      type="button"
-      role="tab"
-      aria-selected={state === v}
-      tabIndex={state === v ? 0 : -1}
-      onClick={() => setState(v)}
-      onKeyDown={onStateTabKey}
-      data-active={state === v}
-      className={`flex h-11 shrink-0 items-center gap-1.5 border-b-2 px-3 text-[13px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue ${
-        state === v ? 'border-blue font-semibold text-ink' : 'border-transparent text-ink-68 hover:text-blue'
-      }`}
-    >
-      {label}
-      {count != null && (
-        <span className={`alarm-count rounded-full px-1.5 font-mono text-[11px] font-semibold tabular-nums ${
-          urgent && count > 0 ? 'bg-[var(--color-danger-soft)] text-[var(--color-danger)]' : 'bg-line text-ink-68'
-        }`}>{count}</span>
-      )}
-    </button>
-  );
+  const motionOk = useMotionOk();
+
+  const tab = (v: StateFilter, label: string, count?: number, urgent = false) => {
+    const active = state === v;
+    return (
+      <button
+        key={v}
+        type="button"
+        role="tab"
+        aria-selected={active}
+        tabIndex={active ? 0 : -1}
+        onClick={() => setState(v)}
+        onKeyDown={onStateTabKey}
+        data-active={active}
+        className={`relative flex h-11 shrink-0 items-center gap-2 border-b-2 px-3.5 text-[13px] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue ${
+          active
+            ? `${motionOk ? 'border-transparent' : 'border-blue'} font-semibold text-ink`
+            : 'border-transparent text-ink-68 hover:text-blue'
+        }`}
+      >
+        {label}
+        {count != null && (
+          <span className={`alarm-count rounded-full px-2 py-0.5 font-mono text-[11px] font-semibold tabular-nums leading-none ${
+            urgent && count > 0 ? 'bg-[var(--color-danger-soft)] text-[var(--color-danger)]' : 'bg-subtle text-ink-68'
+          }`}>{count}</span>
+        )}
+        {active && motionOk && (
+          <motion.span
+            layoutId="alarms-tab-indicator"
+            transition={SPRING.snappy}
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 -bottom-[2px] h-[2px] bg-blue"
+          />
+        )}
+      </button>
+    );
+  };
 
   const cols = operable ? 8 : 7;
 
   return (
     <>
-      <div className="sticky top-[var(--h-topbar)] z-10 border-b border-line bg-paper/95 backdrop-blur">
-        <div className="flex h-11 items-center gap-2 px-4">
-          <h1 className="text-[15px] font-semibold">{t('alarms.title')}</h1>
+      <div className="sticky top-[var(--h-topbar)] z-10 border-b border-line bg-paper/95 backdrop-blur-md">
+        <div className="flex min-h-12 items-center gap-2.5 px-4 py-1.5">
+          <h1 className="text-[15px] font-semibold tracking-[-0.01em] text-ink">{t('alarms.title')}</h1>
           {/* at-a-glance summary: unacked count + criticals, shape + text */}
-          <span className="flex min-w-0 items-center gap-1.5 text-[12px]" role="status">
+          <span className="flex min-w-0 items-center gap-2 text-[12px]" role="status">
             {unacked.length > 0 ? (
               <>
                 <span className="truncate font-semibold text-ink">{t('alx.summaryUnacked', { count: unacked.length })}</span>
@@ -244,12 +276,12 @@ export function AlarmsPage() {
           </span>
           <span className="flex-1" />
           {canAdmin(orgRole ?? 'none') && (
-            <NavLink to="/admin/rules/new" aria-label={t('admin.addRule')} className="flex h-7 shrink-0 items-center gap-1 rounded bg-blue px-2.5 text-[13px] text-white hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue">
+            <NavLink to="/admin/rules/new" aria-label={t('admin.addRule')} className="flex h-8 shrink-0 items-center gap-1.5 rounded-[6px] bg-blue px-3 text-[13px] font-medium text-on-accent shadow-[var(--shadow-ply1)] transition hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue">
               <DdIcon name="plus" size={12} /> <span className="hidden sm:inline">{t('admin.addRule')}</span>
             </NavLink>
           )}
         </div>
-        <div className="flex overflow-x-auto px-4" role="tablist" aria-label={t('alarms.colState')}>
+        <div className="flex gap-0.5 overflow-x-auto border-t border-line/60 px-4" role="tablist" aria-label={t('alarms.colState')}>
           {tab('active', t('alarms.active'), unacked.length, true)}
           {tab('acked', t('alarms.acked'), ackedCount)}
           {tab('cleared', t('alarms.cleared'))}
@@ -257,11 +289,11 @@ export function AlarmsPage() {
           {tab('all', t('alarms.all'))}
         </div>
         {/* full-width omnibar row under the tabs — the filter is the primary tool */}
-        <div className="px-4 pb-2">
+        <div className="px-4 pt-2 pb-2.5">
           <div className="relative">
-            <Icon name="search" size={13} className="absolute left-2 top-1/2 -translate-y-1/2 text-ink-35" />
+            <Icon name="search" size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-ink-35" />
             <input
-              className={`input w-full pl-7 ${q ? 'pr-8' : ''}`}
+              className={`input h-9 w-full pl-8 ${q ? 'pr-8' : ''}`}
               placeholder={t('alarms.searchPh')}
               aria-label={t('alarms.searchLabel')}
               value={q}
@@ -282,11 +314,13 @@ export function AlarmsPage() {
         {/* bulk bar lives in the sticky header so the ack button stays in
             view while scrolling a flood; viewers get one view-only note */}
         {seeded && state !== 'shelved' && rows.length > 0 && (operable ? (
-          <div className="flex min-h-9 flex-wrap items-center gap-x-3 gap-y-1 border-t border-line bg-subtle px-4 py-1 text-[12px]">
-            <span className="font-semibold tabular-nums text-ink-68" aria-live="polite">{t('alarms.selected', { count: selRows.length })}</span>
+          <div className="flex min-h-10 flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-line bg-subtle/80 px-4 py-1.5 text-[12px]">
+            <span className="relative inline-flex items-center gap-2 font-semibold tabular-nums text-ink-68" aria-live="polite">
+              <SelectionStack count={selRows.length} />{t('alarms.selected', { count: selRows.length })}
+            </span>
             <button
               type="button"
-              className={`btn btn-sm ${ackable.length > 0 && !bulkBusy ? '!border-blue !bg-blue !text-white hover:brightness-110' : ''}`}
+              className={`btn btn-sm ${ackable.length > 0 && !bulkBusy ? '!border-blue !bg-blue !text-on-accent hover:brightness-110' : ''}`}
               disabled={ackable.length === 0 || bulkBusy}
               onClick={bulkAck}
             >
@@ -304,7 +338,7 @@ export function AlarmsPage() {
             <button type="button" className="rounded px-1 text-ink-68 hover:text-ink focus-visible:outline-2 focus-visible:outline-blue disabled:opacity-40" disabled={sel.size === 0} onClick={() => setSel(new Set())}>{t('common.clear')}</button>
             <span className="hidden text-[11px] text-ink-46 lg:inline">{t('alx.kbdHint')}</span>
             {bulkErr && <span className="text-[var(--color-danger)]" role="alert">{bulkErr}</span>}
-            {bulkMsg && !bulkErr && <span className="text-[var(--color-ok)]" role="status">✓ {bulkMsg}</span>}
+            {bulkMsg && !bulkErr && <span className="inline-flex items-center gap-1 text-[var(--color-ok)]" role="status"><Icon name="check" size={12} /> {bulkMsg}</span>}
           </div>
         ) : (
           <div className="flex min-h-9 items-center gap-2 border-t border-line bg-subtle px-4 py-1 text-[12px] text-ink-68">
@@ -313,7 +347,9 @@ export function AlarmsPage() {
         ))}
       </div>
 
-      <div className="p-4">
+      <div className="p-4 lg:grid lg:grid-cols-[210px_minmax(0,1fr)] lg:items-start lg:gap-4">
+        <AlarmFacets sev={sev} onSev={setSev} sevCounts={sevCounts} />
+        <div className="min-w-0">
         {seeded && ruleCount.data && (ruleCount.data.length === 0 || all.length === 0) && (
           <TriggeredOnboarding ruleCount={ruleCount.data.length} orgRole={orgRole} />
         )}
@@ -352,48 +388,85 @@ export function AlarmsPage() {
             {focusId && !focusVisible && seeded && (
               <div className="mb-3"><Notice tone="info">{t('alarms.filteredOut')}</Notice></div>
             )}
-            <Card pad={false}>
-              {rows.length === 0 ? (
-                <EmptyState
-                  title={ws !== 'open' ? t('alarms.emptyUnknown') : state === 'active' && !q ? t('alarms.emptyActive') : t('alarms.empty')}
-                  body={ws !== 'open' ? t('alarms.emptyUnknownBody') : state === 'active' && !q ? t('alarms.emptyActiveBody') : t('alarms.emptyFilteredBody')}
-                />
-              ) : (
-                <>
-                {/* phone layout (~390px): one card per alarm — no sideways
-                    scrolling; the dense table takes over at md and up */}
-                <ul className="md:hidden">
+            {rows.length === 0 ? (
+              <EmptyState
+                title={ws !== 'open' ? t('alarms.emptyUnknown') : state === 'active' && !q ? t('alarms.emptyActive') : t('alarms.empty')}
+                body={ws !== 'open' ? t('alarms.emptyUnknownBody') : state === 'active' && !q ? t('alarms.emptyActiveBody') : t('alarms.emptyFilteredBody')}
+                icon={ws !== 'open' ? 'warn' : state === 'active' && !q ? 'check' : 'search'}
+                action={ws === 'open' && (q || win || eq || sev) ? (
+                  <button type="button" className="btn btn-sm" onClick={() => { setQ(''); setWin(null); setSev(null); }}>{t('alx.clearFilters')}</button>
+                ) : ws === 'open' && state !== 'all' && all.length > 0 ? (
+                  <button type="button" className="btn btn-sm" onClick={() => setState('all')}>{t('alx.showAll', { count: all.length })}</button>
+                ) : undefined}
+              />
+            ) : (
+              <>
+                {/* phone layout (~390px): elevated hardware card per alarm with top
+                    severity bar — no sideways scrolling; the dense table takes over at md+ */}
+                <ul className="space-y-2.5 md:hidden">
                   {buckets.map((b) => (
                     <Fragment key={b.key}>
-                      <li className="border-b border-line bg-subtle">
+                      <li className="pt-1 first:pt-0">
                         <button
                           type="button"
                           aria-expanded={!collapsed.has(b.key)}
                           onClick={() => toggleGroup(b.key)}
-                          className="flex min-h-11 w-full items-center gap-2 px-3 py-1 text-left text-[11px] font-semibold uppercase tracking-wide text-ink-68 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue"
+                          className="flex min-h-11 w-full items-center gap-2 rounded-[8px] border border-line/80 bg-subtle/80 px-3 py-1 text-left text-[11px] font-semibold uppercase tracking-wide text-ink-68 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue"
                         >
-                          <span className="text-ink-46" aria-hidden>{collapsed.has(b.key) ? '▶' : '⌄'}</span>
-                          <span>{b.labelKey ? t(b.labelKey) : b.label} · {b.alarms.length}</span>
+                          <Icon name={collapsed.has(b.key) ? 'chevron' : 'chevron-down'} size={12} className="text-ink-46" />
+                          <span className="text-ink">{b.labelKey ? t(b.labelKey) : b.label}</span>
+                          <SeverityBadge severity={b.worst} />
+                          <span className="ml-auto rounded-full bg-paper px-2 py-0.5 font-mono text-[10px] font-semibold tabular-nums text-ink-68">{b.alarms.length}</span>
                         </button>
                       </li>
                       {!collapsed.has(b.key) && b.alarms.map((a) => {
                         const id = String(a.id);
                         const unackedRow = needsAck(a);
+                        const sevKey = normSeverity(a.severity);
+                        const isCritUnacked = unackedRow && sevKey === 'critical';
+                        const card = (
+                          <AlarmCard
+                            alarm={a} now={now} onOpen={() => navigate(`/alarms/${a.id}`)}
+                            select={operable ? { checked: sel.has(id), onToggle: () => toggle(id) } : undefined}
+                          />
+                        );
                         return (
-                          <li key={a.id} data-alarm-id={id}
-                            className={`border-b border-line last:border-0 ${id === focusId ? 'bg-info-soft' : ''}`}
-                            {...swipeToAck(unackedRow && operable)}>
-                            <AlarmCard
-                              alarm={a} now={now} onOpen={() => navigate(`/alarms/${a.id}`)}
-                              select={operable ? { checked: sel.has(id), onToggle: () => toggle(id) } : undefined}
+                          <li
+                            key={a.id}
+                            data-alarm-id={id}
+                            className={`overflow-hidden rounded-[10px] border shadow-[var(--shadow-card)] transition-colors ${
+                              id === focusId
+                                ? 'border-blue/45 bg-info-soft text-ink'
+                                : isCritUnacked
+                                  ? 'border-[color-mix(in_srgb,var(--color-danger)_30%,var(--color-line))] bg-danger-soft/55 dark:bg-danger-soft/30 text-ink'
+                                  : 'border-line bg-paper text-ink'
+                            } ${a.state === 'cleared' ? 'text-ink-68' : ''}`}
+                          >
+                            <div
+                              className="h-[3px] w-full"
+                              style={{ backgroundColor: SEV_BAR[sevKey] }}
+                              aria-hidden="true"
                             />
+                            {unackedRow && operable ? (
+                              <SwipeAction
+                                actionLabel={t('alarms.ack')}
+                                hideFallbackButton
+                                onAction={() => {
+                                  document.querySelector<HTMLButtonElement>(`li[data-alarm-id="${CSS.escape(id)}"] button.btn-ack`)?.click();
+                                }}
+                              >
+                                {card}
+                              </SwipeAction>
+                            ) : card}
                           </li>
                         );
                       })}
                     </Fragment>
                   ))}
                 </ul>
-                <div className="hidden overflow-x-auto md:block" onKeyDown={onTableKey}>
+                <div className="hidden md:block">
+                <Card pad={false}>
+                <div className="overflow-x-auto" onKeyDown={onTableKey}>
                 <div className="min-w-[860px]">
                 <Table head={[
                   operable ? (
@@ -422,7 +495,7 @@ export function AlarmsPage() {
                             aria-expanded={!collapsed.has(b.key)}
                             onClick={() => toggleGroup(b.key)}
                           >
-                            <span className="text-ink-46" aria-hidden>{collapsed.has(b.key) ? '▶' : '⌄'}</span>
+                            <Icon name={collapsed.has(b.key) ? 'chevron' : 'chevron-down'} size={12} className="text-ink-46" />
                             <span className="text-ink">{b.labelKey ? t(b.labelKey) : b.label}</span>
                             <SeverityBadge severity={b.worst} />
                             <span className="rounded-full bg-line px-1.5 font-mono text-[10px] font-semibold text-ink-68">{b.alarms.length}</span>
@@ -437,12 +510,22 @@ export function AlarmsPage() {
                       {!collapsed.has(b.key) && b.alarms.map((a) => {
                         const id = String(a.id);
                         const unackedRow = needsAck(a);
-                        // unacked rows: bold title + the ○ state badge carry it; acked/cleared recede
+                        const sevKey = normSeverity(a.severity);
+                        const isCritUnacked = unackedRow && sevKey === 'critical';
+                        // unacked P1 rows get a subtle danger-soft tint + bold title; acked/cleared recede
                         return (
                         <tr
                           key={a.id}
                           data-alarm-id={id}
-                          className={`alarm-row alarm-${a.state} cursor-pointer focus-visible:bg-info-soft focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue ${id === focusId ? 'bg-info-soft' : ''} ${a.state === 'cleared' ? 'text-ink-68' : ''}`}
+                          className={`alarm-row alarm-${a.state} cursor-pointer transition-colors focus-visible:bg-info-soft focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue ${
+                            id === focusId
+                              ? 'bg-info-soft text-ink'
+                              : isCritUnacked
+                                ? 'bg-danger-soft/55 dark:bg-danger-soft/30 text-ink hover:bg-danger-soft/75 dark:hover:bg-danger-soft/45'
+                                : a.state === 'cleared'
+                                  ? 'text-ink-68 hover:bg-hover/60'
+                                  : 'text-ink hover:bg-hover/60'
+                          }`}
                           tabIndex={0}
                           aria-selected={operable ? sel.has(id) : undefined}
                           onClick={() => navigate(`/alarms/${a.id}`)}
@@ -460,7 +543,7 @@ export function AlarmsPage() {
                               <input type="checkbox" className="h-4 w-4" checked={sel.has(id)} onChange={() => toggle(id)} aria-label={t('alarms.select', { name: a.rule })} />
                             </td>
                           )}
-                          <td><SeverityBadge severity={a.severity} /></td>
+                          <td style={{ boxShadow: `inset 3px 0 0 ${SEV_BAR[sevKey]}` }}><SeverityBadge severity={a.severity} /></td>
                           <td className="py-1.5">
                             <span className={`block ${unackedRow ? 'font-semibold text-ink' : 'font-normal'}`}>{a.rule}</span>
                             <span className="flex flex-wrap items-center gap-x-2 text-[11px] text-ink-46">
@@ -490,12 +573,14 @@ export function AlarmsPage() {
                 </Table>
                 </div>
                 </div>
-                </>
-              )}
-            </Card>
+                </Card>
+                </div>
+              </>
+            )}
             <p className="mt-2 text-[11px] text-ink-46">{t('alarms.shown', { count: rows.length })}</p>
           </>
         )}
+        </div>
       </div>
     </>
   );

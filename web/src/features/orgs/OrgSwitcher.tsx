@@ -28,17 +28,17 @@ export function OrgSwitcher() {
   };
 
   return (
-    <label className="flex min-w-0 items-center gap-1 text-[12px] text-white/80">
+    <label className="flex min-w-0 items-center gap-1 text-[12px] text-[var(--color-chrome-ink)]">
       <span className="sr-only">{t('org.switcher')}</span>
       <select
-        className="h-6 min-w-[84px] max-w-[160px] truncate rounded border border-white/20 bg-white/[0.08] px-1 text-[12px] text-white"
+        className="h-7 min-w-[84px] max-w-[160px] truncate rounded-[6px] border border-[var(--color-chrome-line)] bg-[var(--color-chrome-surface)] px-1.5 text-[12px] font-medium text-[var(--color-chrome-ink)] hover:bg-[var(--color-chrome-hover)]"
         value={active.orgId}
         onChange={(e) => onChange(e.target.value)}
       >
         {memberships.map((m) => (
-          <option key={m.org_id} value={m.org_id} className="text-black">{m.org_name ?? m.org_id}</option>
+          <option key={m.org_id} value={m.org_id} className="bg-paper text-ink">{m.org_name ?? m.org_id}</option>
         ))}
-        <option value={NEW} className="text-black">+ {t('org.newOrg')}</option>
+        <option value={NEW} className="bg-paper text-ink">+ {t('org.newOrg')}</option>
       </select>
     </label>
   );

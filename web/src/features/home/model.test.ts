@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import {
-  defaultHome, duplicatePanel, findPanel, legendClick, loadHome, movePanel, P, removePanel, resizePanel,
+  autoHomeForTags, defaultHome, duplicatePanel, findPanel, legendClick, loadHome, movePanel, P, removePanel, resizePanel,
   saveHome, shiftPanel, toggleSource, type Section,
 } from './model';
 
@@ -93,4 +93,18 @@ test('the default home reads only concrete-plant sources', () => {
 test('every built-in panel has a unique id', () => {
   const ids = defaultHome().flatMap((s) => s.groups).flatMap((g) => g.panels).map((p) => p.id);
   expect(new Set(ids).size).toBe(ids.length);
+});
+
+test('autoHomeForTags adapts dynamically for non-concrete factories', () => {
+  const cncTags = [
+    { name: 'cnc1.cell1.spindle.rpm', unit: 'rpm' },
+    { name: 'cnc1.cell1.spindle.load_pct', unit: '%' },
+    { name: 'cnc1.cell1.coolant.temp_c', unit: 'degC' },
+  ];
+  const layout = autoHomeForTags(cncTags);
+  const srcs = layout.flatMap((s) => s.groups).flatMap((g) => g.panels).flatMap((p) => p.series.map((x) => x.src));
+  expect(srcs).toContain('tag:cnc1.cell1.spindle.rpm');
+  expect(srcs).toContain('tag:cnc1.cell1.coolant.temp_c');
+  expect(srcs.some((s) => s.includes('plant1.batch'))).toBe(false);
+  expect(autoHomeForTags([])).toEqual(defaultHome());
 });

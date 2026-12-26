@@ -50,13 +50,14 @@ export function OverviewPage() {
   if (seedError && !seeded && !retrying) return <><PageBar icon="home" title={t('home.title')} /><ErrorState onRetry={retrySeed} /></>;
   if (!seeded) return <><PageBar icon="home" title={t('home.title')} /><PageSkeleton /></>;
 
-  const linkCls = 'inline-flex min-h-11 items-center gap-1.5 rounded border border-line bg-paper px-2.5 text-[12px] font-medium text-ink-68 hover:bg-info-soft hover:text-blue focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-blue md:min-h-7';
+  const linkCls = 'inline-flex shrink-0 min-h-11 items-center gap-1.5 rounded border border-line bg-paper px-2.5 text-[12px] font-medium text-ink-68 hover:bg-info-soft hover:text-blue focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-blue md:min-h-7';
 
   return (
     <>
+      {/* Quick plant-nav strip for mobile (desktop already has the left sidebar rail) */}
       <nav
         aria-label={t('nav.grpPlant')}
-        className="flex flex-wrap items-center gap-2 border-b border-line bg-subtle px-4 py-1.5"
+        className="flex items-center gap-2 overflow-x-auto whitespace-nowrap border-b border-line bg-subtle px-4 py-1.5 md:hidden"
       >
         <Link to="/" className={linkCls}>
           <Icon name="line3d" size={14} /> {t('nav.plantTwin')}

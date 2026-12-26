@@ -93,7 +93,7 @@ function Content({ children, className = '', label }: { children: ReactNode; cla
       {open && (
         <motion.div
           initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }} transition={SPRING.snappy}
-          className={`min-w-40 rounded-overlay border border-line bg-panel p-1 text-ink shadow-ply2 ${className}`}
+          className={`min-w-40 rounded-[8px] border border-line bg-paper/95 p-1 text-ink backdrop-blur-md shadow-[var(--shadow-glass)] ${className}`}
         >
           {children}
         </motion.div>
@@ -135,7 +135,7 @@ function MenuItem({ children, onSelect, disabled, checked }: { children: ReactNo
       type="button" role={checked === undefined ? 'menuitem' : 'menuitemradio'} aria-checked={checked}
       disabled={disabled} tabIndex={-1}
       onClick={() => { onSelect(); setOpen(false); }}
-      className="flex h-8 items-center gap-2 rounded-control px-2 text-left text-[13px] hover:bg-panel-2 focus-visible:bg-panel-2 disabled:text-ink-4"
+      className="flex h-8 items-center gap-2 rounded-[6px] px-2 text-left text-[13px] transition-colors hover:bg-panel-2 focus-visible:bg-panel-2 focus-visible:outline-none disabled:text-ink-46"
     >
       {checked !== undefined && <span aria-hidden className="w-3 text-accent">{checked ? '✓' : ''}</span>}
       {children}
@@ -193,7 +193,7 @@ export function Tooltip({ label, children, side = 'bottom' }: { label: string; c
       </span>
       <div
         ref={tip} id={id} role="tooltip" popover="manual"
-        className="pointer-events-none m-0 max-w-64 rounded-control border-0 bg-chrome px-2 py-1 text-[12px] leading-4 text-white shadow-ply2"
+        className="pointer-events-none m-0 max-w-64 rounded-[6px] border border-[var(--color-line-strong)] bg-[var(--color-readout)]/95 px-2.5 py-1 text-[12px] leading-4 text-[var(--color-readout-ink)] backdrop-blur-md shadow-[var(--shadow-glass)]"
         style={{ position: 'fixed', inset: 'auto' }}
       >
         {label}

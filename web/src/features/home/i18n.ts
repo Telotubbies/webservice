@@ -3,7 +3,11 @@
 import i18n from '../../lib/i18n';
 
 const en = {
-  title: 'Home',
+  title: 'Overview',
+  attention: 'Needs attention', lineHealth: 'Line health', needsFirst: 'Open alarms, worst first', allClear: 'No open alarms', review: 'Review',
+  abnormalOnly: 'Abnormal only', abnormalClear: 'All monitored signals are inside normal operating bands.',
+  handoversLink: 'Shift handovers', decisionsLink: 'AI decisions',
+  maiMixer: 'Mixer motor', maiSilo: 'Cement silo 1', maiBin: 'Aggregate bin 1', maiBlower: 'Blower pressure', maiRate: 'Plant output',
   // sections, groups, links
   secProd: 'Production', linkProd: 'Production board',
   secBatch: 'Batch cycle', linkTwin: 'Open the 3D plant',
@@ -80,7 +84,11 @@ const en = {
 };
 
 const th: typeof en = {
-  title: 'หน้าหลัก',
+  title: 'ภาพรวม',
+  attention: 'ต้องดูก่อน', lineHealth: 'สถานะไลน์', needsFirst: 'อลาร์มที่เปิดอยู่ เรียงจากรุนแรงสุด', allClear: 'ไม่มีอลาร์มที่เปิดอยู่', review: 'ตรวจสอบ',
+  abnormalOnly: 'เฉพาะค่าผิดปกติ', abnormalClear: 'สัญญาณหลักทั้งหมดอยู่ในช่วงการทำงานปกติ',
+  handoversLink: 'สมุดส่งกะ', decisionsLink: 'การตัดสินใจ AI',
+  maiMixer: 'กระแสโม่ผสม', maiSilo: 'ไซโลปูน 1', maiBin: 'ถังหิน 1', maiBlower: 'ความดันโบลเวอร์', maiRate: 'อัตราการผลิต',
   secProd: 'การผลิต', linkProd: 'กระดานการผลิต',
   secBatch: 'รอบการผลิต', linkTwin: 'เปิดโรงงาน 3 มิติ',
   grpWeighing: 'การชั่ง', linkTrends: 'เปิดในเทรนด์',

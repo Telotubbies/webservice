@@ -11,53 +11,109 @@
    --color-ground #12151a: body text ≥ 4.5:1, marks and input borders ≥ 3:1. */
 
 @theme {
-  /* ---- surfaces and ink (new names) ---- */
-  --color-ground:      #eef1f4;
-  --color-panel:       #ffffff;
-  --color-panel-2:     #f7f8fa;
-  --color-line:        #dfe3e8;
-  --color-line-strong: #c5ccd5;
-  --color-ink:         #18202a;
-  --color-ink-2:       #4a5563;
-  --color-ink-3:       #6b7685;
-  --color-ink-4:       #9aa4b1;
-  --color-chrome:      #1f2430;
-  --color-chrome-2:    #2a3040;
-  --color-accent:      #2f6fdb;   /* action, selection, link — nothing else */
-  --color-accent-soft: #e6efff;
-  --color-on-accent:   #ffffff;   /* text on an accent fill */
+  /* ---- surfaces and ink (World 1 — ISA-101 Soft-Glare Apple Studio Daylight) ---- */
+  --color-ground:      #eceef2;
+  --color-panel:       #f8f9fb;
+  --color-paper:       #f8f9fb;
+  --color-panel-2:     #e2e5ec;
+  --color-subtle:      #e2e5ec;
+  --color-neutral-soft:#e2e5ec;
+  --color-skeleton-hi: #d8dde6;
+  --color-hover:       #dfe3eb;
+  --color-line:        #d4d8e0;
+  --color-line-strong: #bfc5d0;
+  --color-line-hard:   #bfc5d0;
+  --color-control-line:#bfc5d0;
+  --color-input-line:  #8c93a0;
+  --color-ink:         #1c1e22;
+  --color-ink-2:       #3b4048;
+  --color-ink-68:      #3b4048;
+  --color-ink-3:       #525761;
+  --color-ink-46:      #525761;
+  --color-ink-muted:   #525761;
+  --color-muted-pill:  #525761;
+  --color-ink-4:       #6b707b;
+  --color-chrome:      #f8f9fb;
+  --color-chrome-2:    #e9ecf2;
+  --color-accent:      #0071e3;   /* Single Apple Studio Blue action accent — calm, unmistakable */
+  --color-accent-soft: #e8f2ff;
+  --color-on-accent:   #ffffff;   /* text on accent fill (≥4.6:1) */
+
+  /* ---- dd-theme overrides (World 1 Soft-Glare Daylight runtime values) ---- */
+  --color-blue:        #0071e3;
+  --color-blue-hover:  #005bb5;
+  --color-blue-soft:   #e8f2ff;
+  --color-blue-nav:    #0071e3;
+  --color-info-soft:   #e8f2ff;
+  --color-danger:      #b91c1c;
+  --color-danger-hover:#991b1b;
+  --color-danger-bright:#b91c1c;
+  --color-danger-soft: #fef2f2;
+  --color-ok-soft:     #ecfdf3;
+  --color-ok-ink:      #15803d;
+  --color-caution:     #925400;
+  --color-caution-ink: #925400;
+  --color-caution-soft:#fff6e5;
+
+  /* ---- World 1 Light Chrome (rail, topbar, flyouts — zero harsh dark-vs-light contrast jumps) ---- */
+  --color-rail:        #f8f9fb;
+  --color-topbar:      #f8f9fb;
+  --color-flyout:      #ffffff;
+  --color-rail-hover:  #e9ecf2;
+  --color-rail-line:   #d4d8e0;
+  --color-nav-text:    #3b4048;
+  --color-nav-dim:     #525761;
+  --color-nav-hi:      #1c1e22;
+  --color-nav-hover:   #e9ecf2;
+  --color-nav-action:  #e2e5ec;
+  --color-nav-flyout-hi:#0071e3;
+  --color-focus-dark:  #0071e3;
+  --color-chrome-ink:       #1c1e22;
+  --color-chrome-ink-2:     #525761;
+  --color-chrome-ink-3:     #6b707b;
+  --color-chrome-line:      #d4d8e0;
+  --color-chrome-surface:   #eceef2;
+  --color-chrome-hover:     #e2e5ec;
+  --color-chrome-active-bg: #e8f2ff;
+  --color-chrome-active-ink:#0071e3;
+  --color-crit-on-dark:     #b91c1c;
+  --color-warn-on-dark:     #925400;
+
+  --color-readout:     #0f172a;
+  --color-readout-ink: #f8fafc;
+  --color-readout-dim: #96a6bc;
 
   /* ---- process register (ISA-101): grey at rest, colour only for abnormal ---- */
-  --color-hmi-bg:        #e4e7eb;
-  --color-hmi-equip:     #c9ced6;
-  --color-hmi-equip-run: #6b7380;  /* running reads darker, never green */
-  --color-hmi-edge:      #3f4753;
-  --color-hmi-line-idle: #a3abb6;
+  --color-hmi-bg:        #e2e5ec;
+  --color-hmi-equip:     #c7ccd6;
+  --color-hmi-equip-run: #5d6470;  /* running reads darker, never green */
+  --color-hmi-edge:      #3b4048;
+  --color-hmi-line-idle: #9fa6b2;
 
-  /* ---- status (always with a shape and a word) ---- */
-  --color-crit:      #c62828;
-  --color-crit-soft: #fdecec;
-  --color-warn:      #f2a900;      /* fill — dark text on it */
-  --color-warn-ink:  #b26a00;      /* warning as text */
-  --color-warn-soft: #fff3d6;
-  --color-info:      #5b6573;
-  --color-ok:        #1f8a5b;      /* analytics "within target" only */
-  --color-sim:       #2f6fdb;      /* simulated data: blue + dashed */
+  /* ---- status (matched chroma, always with a shape and a word; zero neon borders) ---- */
+  --color-crit:      #b91c1c;
+  --color-crit-soft: #fef2f2;
+  --color-warn:      #d97706;      /* fill — dark text on it */
+  --color-warn-ink:  #925400;      /* warning as text (≥6.0:1 on panel) */
+  --color-warn-soft: #fff6e5;
+  --color-info:      #525761;
+  --color-ok:        #15803d;      /* analytics "within target" only (≥5.0:1) */
+  --color-sim:       #0071e3;      /* simulated data: Apple Blue + dashed */
 
   /* ---- categorical series (viz/palette.ts, validated 2026-10-20) — for
      DOM marks; canvas charts read viz/palette.ts directly ---- */
-  --color-series-1: #2a78d6;
-  --color-series-2: #c0479d;
-  --color-series-3: #6250d6;
-  --color-series-4: #0b9a9a;
-  --color-series-5: #9b4fc4;
+  --color-series-1: #2a65a8;
+  --color-series-2: #a8457e;
+  --color-series-3: #5850b8;
+  --color-series-4: #128080;
+  --color-series-5: #8450ad;
 
-  /* ---- sequential blue ramp (HeatStrip, heatmaps) ---- */
-  --color-seq-1: #dbe8fb;
-  --color-seq-2: #b3cff5;
-  --color-seq-3: #7fb0ec;
-  --color-seq-4: #4a8be0;
-  --color-seq-5: #1f63c4;
+  /* ---- sequential steel-slate ramp (HeatStrip, AlarmDensity — calm at rest) ---- */
+  --color-seq-1: #e2e8f0;
+  --color-seq-2: #cbd5e1;
+  --color-seq-3: #94a3b8;
+  --color-seq-4: #5a7394;
+  --color-seq-5: #2d4e78;
 
   /* ---- process media (muted; they tell lines apart, they are not status) ---- */
   --color-medium-aggregate: #8b7a5e;
@@ -80,21 +136,30 @@
   --text-wall:    64px;
   --text-wall-xl: 96px;
 
-  /* ---- elevation plies ---- */
-  --shadow-ply1: 0 1px 2px rgb(16 24 40 / .06);
-  --shadow-ply2: 0 4px 16px rgb(16 24 40 / .12);
-  --shadow-ply3: 0 12px 40px rgb(16 24 40 / .22);
+  /* ---- elevation plies (Swiss Precision v2.5 Flagship) ---- */
+  --shadow-card:       0 1px 2px rgba(15, 23, 42, 0.04), 0 4px 12px -2px rgba(15, 23, 42, 0.04), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+  --shadow-card-hover: 0 2px 4px rgba(15, 23, 42, 0.06), 0 8px 20px -4px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  --shadow-glass:      0 12px 32px -4px rgba(15, 23, 42, 0.14), 0 2px 6px rgba(15, 23, 42, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.65);
+  --shadow-ply1: 0 1px 2px rgb(15 23 42 / .05);
+  --shadow-ply2: 0 8px 24px rgb(15 23 42 / .12), 0 1px 2px rgb(15 23 42 / .06);
+  --shadow-ply3: 0 18px 44px rgb(15 23 42 / .22), 0 4px 12px rgb(15 23 42 / .10);
 
   /* ---- radius ---- */
   --radius-control: 6px;
   --radius-panel:   8px;
-  --radius-overlay: 12px;
+  --radius-overlay: 10px;
 
   /* chrome */
   --h-topbar: 40px;
 }
 
 :root {
+  /* hardware button material tokens (World 1 — Apple Studio Blue, matte flat-tactile) */
+  --btn-primary-bg:       linear-gradient(180deg, #0a7bf0 0%, #0071e3 100%);
+  --btn-primary-hover:    linear-gradient(180deg, #0068d4 0%, #005bb5 100%);
+  --btn-primary-shadow:   inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 1px 2px rgba(28, 30, 34, 0.12);
+  --btn-secondary-shadow: 0 1px 2px rgba(28, 30, 34, 0.04), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+
   /* motion (theme/motion.ts mirrors these for the motion library) */
   --dur-instant: 80ms;
   --dur-fast:    140ms;
@@ -111,34 +176,35 @@
 [data-density=compact]     { --h-control: 28px; --h-row: 32px; }
 
 :root[data-theme=dark] {
-  /* new names */
-  --color-ground:      #12151a;
-  --color-panel:       #1b1f26;
-  --color-panel-2:     #222731;
-  --color-line:        #2c323d;
-  --color-line-strong: #3a4250;
-  --color-ink:         #e7eaf0;
-  --color-ink-2:       #b4bcc8;
-  --color-ink-3:       #8f99a8;
-  --color-ink-4:       #5f6876;
-  --color-chrome:      #0d1014;
-  --color-chrome-2:    #181c23;
-  --color-accent:      #6f9ef2;
-  --color-accent-soft: #1e2c47;
-  --color-on-accent:   #0d1014;   /* dark ink on the lighter dark-theme accent (7.1:1) */
-  --color-hmi-bg:        #171b21;
-  --color-hmi-equip:     #3a414c;
-  --color-hmi-equip-run: #8b94a1;
-  --color-hmi-edge:      #aab3bf;
-  --color-hmi-line-idle: #4a525e;
-  --color-crit:      #ff5b52;
-  --color-crit-soft: #3a1a1a;
-  --color-warn:      #ffb020;
-  --color-warn-ink:  #ffc14d;
-  --color-warn-soft: #3a2c10;
-  --color-info:      #8d97a6;
-  --color-ok:        #3fbf80;
-  --color-sim:       #6f9ef2;
+  /* new names (Swiss Precision Instrument v2 Dark) */
+  --color-ground:      #0d1117;
+  --color-panel:       #141923;
+  --color-panel-2:     #1b2230;
+  --color-hover:       #222b3d;
+  --color-line:        #263042;
+  --color-line-strong: #36435a;
+  --color-ink:         #f1f5f9;
+  --color-ink-2:       #b8c4d4;
+  --color-ink-3:       #8b98ab;
+  --color-ink-4:       #5c687a;
+  --color-chrome:      #0b0f17;
+  --color-chrome-2:    #182030;
+  --color-accent:      #74a8e8;
+  --color-accent-soft: #16253a;
+  --color-on-accent:   #0b121e;   /* dark ink on #74a8e8 accent (≥7.8:1) */
+  --color-hmi-bg:        #121721;
+  --color-hmi-equip:     #36435a;
+  --color-hmi-equip-run: #8b98ab;
+  --color-hmi-edge:      #b8c4d4;
+  --color-hmi-line-idle: #475569;
+  --color-crit:      #f0756e;
+  --color-crit-soft: #2f1518;
+  --color-warn:      #ebb244;
+  --color-warn-ink:  #ebb244;
+  --color-warn-soft: #2c210c;
+  --color-info:      #8b98ab;
+  --color-ok:        #4cc38a;
+  --color-sim:       #74a8e8;
   --color-medium-aggregate: #a4927a;
   --color-medium-sand:      #bcac8c;
   --color-medium-cement:    #9aa2ad;
@@ -153,52 +219,74 @@
   --color-series-3: #9085e9;
   --color-series-4: #13a0a0;
   --color-series-5: #b06fd8;
-  --color-seq-1: #1d2a3f;
-  --color-seq-2: #23426d;
-  --color-seq-3: #2c5f9f;
-  --color-seq-4: #3d7fd0;
-  --color-seq-5: #6aa3ec;
+  --color-seq-1: #1e2837;
+  --color-seq-2: #28364a;
+  --color-seq-3: #384c68;
+  --color-seq-4: #4d6b94;
+  --color-seq-5: #74a8e8;
 
   /* legacy dd-theme names (existing pages) */
-  --color-ink-68:       #b4bcc8;
-  --color-ink-46:       #8f99a8;
-  --color-ink-35:       #5f6876;
-  --color-paper:        #1b1f26;
-  --color-subtle:       #222731;
-  --color-line-hard:    #3a4250;
-  --color-input-line:   #6b7585;  /* 3.5:1 on panel (WCAG 1.4.11) */
-  --color-rail:         #0d1014;
-  --color-topbar:       #0d1014;
-  --color-flyout:       #090b0e;
-  --color-rail-hover:   #181c23;
-  --color-nav-hover:    #181c23;
-  --color-nav-action:   #222731;
-  --color-blue:         #6f9ef2;
-  --color-blue-hover:   #8db3f5;
-  --color-blue-soft:    #1e2c47;
-  --color-info-soft:    #1e2c47;
-  --color-neutral-soft: #222731;
-  --color-skeleton-hi:  #2c323d;
-  --color-control-line: #3a4250;
-  --color-muted-pill:   #8d97a6;
-  --color-ink-muted:    #a3abb6;
-  --color-danger:       #ff7a72;  /* critical as text */
-  --color-danger-hover: #ff958e;
-  --color-danger-bright:#d83b3b;  /* critical fill: white text 4.6:1, mark 3.6:1 on panel */
-  --color-danger-soft:  #3a1a1a;
-  --color-ok-soft:      #12301f;
-  --color-ok-ink:       #5fd39a;
-  --color-caution:      #ffb020;
-  --color-caution-soft: #3a2c10;
-  --color-caution-ink:  #ffc14d;
+  --color-ink-68:       #b8c4d4;
+  --color-ink-46:       #8b98ab;
+  --color-ink-35:       #5c687a;
+  --color-paper:        #141923;
+  --color-subtle:       #1b2230;
+  --color-line-hard:    #36435a;
+  --color-input-line:   #64748b;  /* ≥3.4:1 on panel (WCAG 1.4.11) */
+  --color-rail:         #0b0f17;
+  --color-topbar:       #0f141e;
+  --color-flyout:       #090d14;
+  --color-rail-hover:   #1b2230;
+  --color-rail-line:    #36435a;
+  --color-nav-text:     rgb(255 255 255 / 0.82);
+  --color-nav-dim:      #b8c4d4;
+  --color-nav-hi:       #f1f5f9;
+  --color-nav-hover:    #1b2230;
+  --color-nav-action:   #263042;
+  --color-nav-flyout-hi:#93c5fd;
+  --color-focus-dark:   #93c5fd;
+  --color-chrome-ink:       #f1f5f9;
+  --color-chrome-ink-2:     #b8c4d4;
+  --color-chrome-ink-3:     #8b98ab;
+  --color-chrome-line:      #263042;
+  --color-chrome-surface:   #182030;
+  --color-chrome-hover:     #222b3d;
+  --color-chrome-active-bg: #1e2d45;
+  --color-chrome-active-ink:#93c5fd;
+  --color-crit-on-dark:     #fca5a5;
+  --color-warn-on-dark:     #fcd34d;
+  --color-blue:         #74a8e8;
+  --color-blue-hover:   #8bb9f0;
+  --color-blue-soft:    #16253a;
+  --color-info-soft:    #16253a;
+  --color-neutral-soft: #1b2230;
+  --color-skeleton-hi:  #263042;
+  --color-control-line: #36435a;
+  --color-muted-pill:   #8b98ab;
+  --color-ink-muted:    #94a3b8;
+  --color-danger:       #f0756e;  /* critical as text (≥5.4:1 on danger-soft) */
+  --color-danger-hover: #f5948f;
+  --color-danger-bright:#cf2e26;  /* critical fill: white text ≥5.1:1 */
+  --color-danger-soft:  #2f1518;
+  --color-ok-soft:      #112a20;
+  --color-ok-ink:       #4cc38a;  /* ≥7.4:1 on ok-soft */
+  --color-caution:      #ebb244;
+  --color-caution-soft: #2c210c;
+  --color-caution-ink:  #ebb244;  /* ≥8.0:1 on caution-soft */
   --color-hmi-level:    #5d7a96;
 
-  --shadow-card:  0 1px 1px rgb(0 0 0 / .3);
-  --shadow-pop:   0 0 1px rgb(0 0 0 / .5), 0 3px 11px rgb(0 0 0 / .5);
-  --shadow-flyout:0 0 1px rgb(0 0 0 / .5), 0 8px 36px rgb(0 0 0 / .5);
-  --shadow-ply1:  0 1px 2px rgb(0 0 0 / .12);
-  --shadow-ply2:  0 4px 16px rgb(0 0 0 / .24);
-  --shadow-ply3:  0 12px 40px rgb(0 0 0 / .44);
+  --shadow-card:       0 1px 2px rgba(0, 0, 0, 0.35), 0 6px 16px -4px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  --shadow-card-hover: 0 2px 6px rgba(0, 0, 0, 0.45), 0 10px 24px -4px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  --shadow-glass:      0 16px 40px -4px rgba(0, 0, 0, 0.58), 0 2px 8px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  --btn-primary-bg:       linear-gradient(180deg, #7eb0ec 0%, #639ae0 100%);
+  --btn-primary-hover:    linear-gradient(180deg, #95c1f2 0%, #74a8e8 100%);
+  --btn-primary-shadow:   inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 1px 2px rgba(0, 0, 0, 0.35);
+  --btn-secondary-shadow: 0 1px 2px rgba(0, 0, 0, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  --shadow-pop:   0 8px 24px rgb(0 0 0 / .45), 0 0 1px rgb(0 0 0 / .6);
+  --shadow-flyout:0 16px 40px rgb(0 0 0 / .55), 0 0 1px rgb(0 0 0 / .6);
+  --shadow-ply1:  0 1px 2px rgb(0 0 0 / .2);
+  --shadow-ply2:  0 8px 24px rgb(0 0 0 / .42), 0 1px 2px rgb(0 0 0 / .3);
+  --shadow-ply3:  0 18px 44px rgb(0 0 0 / .55), 0 4px 12px rgb(0 0 0 / .35);
 }
 
 /* ---- browser-surface craft floor (light + dark) ---- */

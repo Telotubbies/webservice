@@ -198,10 +198,101 @@ export function legendClick(p: Panel, src: string, toggle: boolean): Pick<Panel,
   return { series: p.series.map((s) => ({ ...s, hidden: only ? false : s.src !== src })) };
 }
 
+/** True when the site exposes the demo concrete-batching plant tags. */
+export function isConcreteSite(tags: readonly { name: string }[]): boolean {
+  return tags.length === 0 || tags.some((t) => t.name.startsWith('plant1.batch.'));
+}
+
+function niceTagTitle(name: string): string {
+  const parts = name.split(/[./]/).filter(Boolean);
+  const tail = parts.slice(-2).join(' · ') || name;
+  return tail.replace(/_/g, ' ');
+}
+
+/** Auto-generate a Multi-Factory Overview layout from whatever live tags the
+ *  current site actually publishes. Demo concrete sites keep `defaultHome()`. */
+export function autoHomeForTags(tags: readonly { name: string; unit?: string }[]): Section[] {
+  if (isConcreteSite(tags)) return defaultHome();
+  const colors = ['s0', 's1', 's2', 's3', 's4'] as const;
+
+  // Top 4 key readings as clean stat tiles
+  const statPanels = tags.slice(0, 4).map((t, i) =>
+    P({
+      id: `auto-stat-${i}`,
+      title: niceTagTitle(t.name),
+      viz: 'stat',
+      series: [{ src: `tag:${t.name}`, color: colors[i % colors.length] }],
+      h: 'S',
+      cols: 6,
+      stripe: 'none',
+      thFromRules: true,
+    }),
+  );
+
+  // Group tags sharing the same unit into trend panels (max 4 signals/panel, max 4 panels)
+  const byUnit = new Map<string, { name: string; unit?: string }[]>();
+  for (const t of tags) {
+    const u = (t.unit || '').trim() || 'signals';
+    const list = byUnit.get(u) ?? [];
+    if (list.length < 4) list.push(t);
+    byUnit.set(u, list);
+  }
+  const trendPanels = [...byUnit.entries()].slice(0, 4).map(([unit, list], idx) =>
+    P({
+      id: `auto-trend-${idx}`,
+      title: list.length === 1 ? niceTagTitle(list[0].name) : `${niceTagTitle(list[0].name)} (${unit})`,
+      viz: 'line',
+      series: list.map((t, j) => ({ src: `tag:${t.name}`, color: colors[j % colors.length] })),
+      header: list.length === 1 ? 'single' : 'perSeries',
+      h: 'M',
+      cols: 6,
+      stripe: 'none',
+      thFromRules: true,
+      thStyle: 'lines',
+    }),
+  );
+
+  return [
+    {
+      id: 'prod', titleKey: 'home.secProd', linkKey: 'home.linkSignals', href: '/setup/tags',
+      groups: [
+        { id: 'g-kpi', titleKey: 'home.grpReadings', linkKey: 'home.linkTrends', href: '/trends', cols: 6, joined: false, panels: statPanels },
+        {
+          id: 'g-prod', titleKey: 'home.secAlarms', linkKey: 'home.linkAlarms', href: '/alarms', cols: 6, joined: false,
+          panels: [
+            P({ id: 'alarms', titleKey: 'home.pAlarms', viz: 'bars', cols: 12, h: 'M',
+              series: [{ src: 'alarms:critical', color: 'crit' }, { src: 'alarms:warning', color: 'warn' }],
+              header: 'perSeries', agg: 'sum', dec: 0, legend: 'hidden' }),
+          ],
+        },
+      ],
+    },
+    ...(trendPanels.length > 0 ? [{
+      id: 'signals', titleKey: 'home.secBatch', linkKey: 'home.linkTrends', href: '/trends',
+      groups: [{ id: 'g-trends', cols: 12, joined: false, panels: trendPanels }],
+    }] : []),
+    {
+      id: 'alarms', titleKey: 'home.secAlarms', linkKey: 'home.linkAlarms', href: '/alarms',
+      groups: [{
+        id: 'g-alarms', cols: 12, joined: false,
+        panels: [
+          P({ id: 'top', titleKey: 'home.pTop', viz: 'top', cols: 5, h: 'L', stripe: 'none' }),
+          P({ id: 'active', titleKey: 'home.pActive', viz: 'alarms', cols: 7, h: 'L' }),
+        ],
+      }],
+    },
+  ];
+}
+
 // ── Persistence ──────────────────────────────────────────────────────────────
 
 interface KV { getItem(k: string): string | null; setItem(k: string, v: string): void }
 const keyOf = (org: string) => `wds.home.v2:${org}`;
+
+/** True when this org already has a customized saved layout. */
+export function hasSavedHome(store: KV, org: string): boolean {
+  try { return store.getItem(keyOf(org)) != null; } catch { return false; }
+}
 
 /** Saved Home for this org, or the default when nothing valid is stored. */
 export function loadHome(store: KV, org: string): HomeState {

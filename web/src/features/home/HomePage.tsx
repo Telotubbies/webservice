@@ -12,15 +12,15 @@ import { EQUIPMENT } from '../../lib/plant';
 import { useLimits } from '../trends/viz';
 import { useAdminOrg } from '../admin/admin';
 import {
-  addPanel, defaultPanel, duplicatePanel, findPanel, legendClick, loadHome, movePanel, P, removePanel, resizePanel,
-  saveHome, shiftPanel, updatePanel, defaultHome, type HomeState, type Panel,
+  addPanel, autoHomeForTags, defaultPanel, duplicatePanel, findPanel, hasSavedHome, legendClick, loadHome, movePanel, P, removePanel, resizePanel,
+  saveHome, shiftPanel, updatePanel, type HomeState, type Panel,
 } from './model';
 import { useHomeData, type Filters, type Win } from './data';
 import { PanelView, type PanelCtx } from './Panel';
 import { fmtTime } from './chart';
 import { Ico } from './icons';
+import { Attention } from './Attention';
 import { useThemeName } from '../../theme/useTheme';
-import { applyTheme, writeThemePref } from '../../theme/theme';
 import './home.css';
 import './i18n';
 
@@ -44,18 +44,28 @@ export function HomePage({ footer }: { footer?: ReactNode }) {
   const { t, i18n } = useTranslation();
   const { orgName } = useAdminOrg();
   useStore(() => live.authRev);
+  const tagRev = useStore(() => live.tagRev);
   const org = getScope()?.orgId ?? 'default';
   const [home, setHome] = useState<HomeState>(() => loadHome(store(), org));
   const [homeOrg, setHomeOrg] = useState(org);
+  const [userEdited, setUserEdited] = useState(() => hasSavedHome(store(), org));
   if (homeOrg !== org) {            // switched org: load its own Home (derived state, no effect)
     setHomeOrg(org);
     setHome(loadHome(store(), org));
+    setUserEdited(hasSavedHome(store(), org));
   }
-  useEffect(() => { saveHome(store(), homeOrg, home); }, [homeOrg, home]);
-  const { layout } = home;
+  useEffect(() => { if (userEdited) saveHome(store(), homeOrg, home); }, [homeOrg, home, userEdited]);
+  // For non-concrete factories with no custom layout yet, auto-generate panels from live tags.
+  const layout = useMemo(
+    () => (!userEdited && live.tagsSeeded ? autoHomeForTags(live.tags) : home.layout),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [userEdited, home.layout, tagRev],
+  );
   const theme = useThemeName();
-  const flipTheme = () => { const next = theme === 'dark' ? 'light' : 'dark'; writeThemePref(next); applyTheme(next); };
-  const setLayout = (fn: (l: typeof layout) => typeof layout) => setHome((h) => ({ ...h, layout: fn(h.layout) }));
+  const setLayout = (fn: (l: typeof layout) => typeof layout) => {
+    setUserEdited(true);
+    setHome((h) => ({ ...h, layout: fn(layout) }));
+  };
 
   // time window: live, paused, or stepped back whole windows
   const [range, setRange] = useState<RangeKey>('1h');
@@ -69,6 +79,7 @@ export function HomePage({ footer }: { footer?: ReactNode }) {
   const win: Win = { from: end - span, to: end, span, live: pausedAt == null && offset === 0 };
 
   const [f, setF] = useState<Filters>({ equip: 'all', sev: 'all' });
+  const [abnormalOnly, setAbnormalOnly] = useState(false);
   const [customize, setCustomize] = useState(false);
   const [editId, setEditId] = useState<string | null>(null);
   const [fullId, setFullId] = useState<string | null>(null);
@@ -100,26 +111,55 @@ export function HomePage({ footer }: { footer?: ReactNode }) {
     if (offset > 0) { setOffset(0); setPausedAt(null); return; }
     setPausedAt((p) => (p == null ? liveEnd : null));
   };
-  const filtered = f.equip !== 'all' || f.sev !== 'all';
+  const filtered = f.equip !== 'all' || f.sev !== 'all' || abnormalOnly;
   const updated = new Date(Math.min(end, now)).toLocaleTimeString(i18n.language.startsWith('th') ? 'th-TH' : 'en-GB');
 
   return (
     <div className={`hm ${theme === 'dark' ? 'hm-dark' : ''}`}>
+      {/* Unified single-row sticky toolbar: title + filters + time controls (no stacked 2-tier filter chrome) */}
       <header className="hm-top">
         <div className="hm-title">
           <h1>{t('home.title')}</h1>
           {orgName && <span className="hm-site">{orgName}</span>}
         </div>
-        <div className="hm-tools">
-          <div className="hm-time">
-            <span className="hm-tz">{tzLabel()}</span>
-            <div className="hm-tbox">
-              <span className="hm-pill">{range}</span>
-              <select className="hm-tsel" value={range} aria-label={t('home.timeRange')}
-                onChange={(e) => { setRange(e.target.value as RangeKey); setOffset(0); setPausedAt(null); }}>
-                {RANGE_KEYS.map((k) => <option key={k} value={k}>{t(`home.range_${k}`)}</option>)}
-              </select>
-            </div>
+        <div className="hm-tools" role="search" aria-label={t('home.filters')}>
+          <button
+            type="button"
+            className={`hm-btn sm ${abnormalOnly ? 'on' : ''}`}
+            aria-pressed={abnormalOnly}
+            onClick={() => {
+              setAbnormalOnly((prev) => {
+                const next = !prev;
+                if (next && f.sev === 'all') setF((x) => ({ ...x, sev: 'warning' }));
+                if (!next && f.sev === 'warning') setF((x) => ({ ...x, sev: 'all' }));
+                return next;
+              });
+            }}
+          >
+            {t('home.abnormalOnly')}
+          </button>
+          <select id="hm-eq" className="hm-sel" aria-label={t('home.fEquipment')} value={f.equip} onChange={(e) => setF((x) => ({ ...x, equip: e.target.value }))}>
+            <option value="all">{t('home.fAllEquipment')}</option>
+            {areas.map(([a, list]) => (
+              <optgroup key={a} label={t(`home.area_${a}`)}>
+                {list.map((e) => <option key={e.id} value={e.id}>{t(e.labelKey)}</option>)}
+              </optgroup>
+            ))}
+          </select>
+          <select id="hm-sev" className="hm-sel hm-sel-sm" aria-label={t('home.fSeverity')} value={f.sev} onChange={(e) => setF((x) => ({ ...x, sev: e.target.value }))}>
+            <option value="all">{t('home.fAllSeverity')}</option>
+            <option value="critical">{t('home.sevCritical')}</option>
+            <option value="warning">{t('home.sevWarning')}</option>
+            <option value="info">{t('home.sevInfo')}</option>
+          </select>
+          {filtered && <button type="button" className="hm-btn ghost sm" onClick={() => { setF({ equip: 'all', sev: 'all' }); setAbnormalOnly(false); }}>{t('home.clearFilters')}</button>}
+          <span className="hm-vsep" aria-hidden />
+          <div className="hm-tbox" title={tzLabel()}>
+            <span className="hm-pill">{range}</span>
+            <select className="hm-tsel" value={range} aria-label={t('home.timeRange')}
+              onChange={(e) => { setRange(e.target.value as RangeKey); setOffset(0); setPausedAt(null); }}>
+              {RANGE_KEYS.map((k) => <option key={k} value={k}>{t(`home.range_${k}`)}</option>)}
+            </select>
           </div>
           {!win.live && (
             <span className="hm-shifted">{t('home.shifted', { from: fmtTime(win.from, span, true, i18n.language), to: fmtTime(win.to, span, true, i18n.language) })}</span>
@@ -137,53 +177,24 @@ export function HomePage({ footer }: { footer?: ReactNode }) {
             onClick={() => { const i = RANGE_KEYS.indexOf(range); setRange(RANGE_KEYS[Math.min(RANGE_KEYS.length - 1, i + 1)]); setOffset(0); }}>
             <Ico name="zoomOut" />
           </button>
-          <span className="hm-vsep" aria-hidden />
-          <button type="button" className={`hm-btn ${customize ? 'on' : ''}`} aria-pressed={customize} onClick={() => setCustomize((c) => !c)}>
-            <Ico name="sliders" size={15} />{customize ? t('home.doneCustomize') : t('home.customize')}
-          </button>
-          <button type="button" className="hm-ib" aria-label={theme === 'dark' ? t('home.themeLight') : t('home.themeDark')}
-            title={theme === 'dark' ? t('home.themeLight') : t('home.themeDark')}
-            onClick={flipTheme}>
-            <Ico name={theme === 'dark' ? 'sun' : 'moon'} />
+          <span className="hm-updated" aria-live="polite">
+            <span className={`hm-dot ${win.live ? '' : 'off'}`} aria-hidden />
+            {win.live ? t('home.live', { time: updated }) : t('home.paused', { time: updated })}
+          </span>
+          <button type="button" className={`hm-btn sm ${customize ? 'on' : ''}`} aria-pressed={customize} onClick={() => setCustomize((c) => !c)}>
+            <Ico name="sliders" size={14} />{customize ? t('home.doneCustomize') : t('home.customize')}
           </button>
         </div>
       </header>
 
-      <div className="hm-filters" role="search" aria-label={t('home.filters')}>
-        <div className="hm-fg">
-          <label className="hm-fl" htmlFor="hm-eq">{t('home.fEquipment')}</label>
-          <select id="hm-eq" className="hm-sel" value={f.equip} onChange={(e) => setF((x) => ({ ...x, equip: e.target.value }))}>
-            <option value="all">{t('home.fAllEquipment')}</option>
-            {areas.map(([a, list]) => (
-              <optgroup key={a} label={t(`home.area_${a}`)}>
-                {list.map((e) => <option key={e.id} value={e.id}>{t(e.labelKey)}</option>)}
-              </optgroup>
-            ))}
-          </select>
-        </div>
-        <div className="hm-fg">
-          <label className="hm-fl" htmlFor="hm-sev">{t('home.fSeverity')}</label>
-          <select id="hm-sev" className="hm-sel" value={f.sev} onChange={(e) => setF((x) => ({ ...x, sev: e.target.value }))}>
-            <option value="all">{t('home.fAllSeverity')}</option>
-            <option value="critical">{t('home.sevCritical')}</option>
-            <option value="warning">{t('home.sevWarning')}</option>
-            <option value="info">{t('home.sevInfo')}</option>
-          </select>
-        </div>
-        {filtered && <button type="button" className="hm-btn ghost sm" onClick={() => setF({ equip: 'all', sev: 'all' })}>{t('home.clearFilters')}</button>}
-        <span className="grow" />
-        <span className="hm-updated" aria-live="polite">
-          <span className={`hm-dot ${win.live ? '' : 'off'}`} aria-hidden />
-          {win.live ? t('home.live', { time: updated }) : t('home.paused', { time: updated })}
-        </span>
-      </div>
+      <Attention sev={f.sev} abnormalOnly={abnormalOnly} limits={limits} onSev={(sev) => setF((x) => ({ ...x, sev }))} />
 
       {customize && (
         <div className="hm-cust" role="status">
           <Ico name="grip" />
           <span>{t('home.custHint')}</span>
           <span className="grow" />
-          <button type="button" className="hm-btn sm" onClick={() => { setHome((h) => ({ ...h, layout: defaultHome() })); setEditId(null); setFullId(null); }}>{t('home.resetHome')}</button>
+          <button type="button" className="hm-btn sm" onClick={() => { setUserEdited(false); setHome((h) => ({ ...h, layout: autoHomeForTags(live.tags) })); setEditId(null); setFullId(null); }}>{t('home.resetHome')}</button>
           <button type="button" className="hm-btn sm primary" onClick={() => setCustomize(false)}>{t('home.doneCustomize')}</button>
         </div>
       )}

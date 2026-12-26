@@ -396,12 +396,15 @@ export function cameras(edgeId: string, materialDefaults: Record<string, unknown
   const truck = sim.value('plant1.batch.mix.truck.present') === true;
   const sand = 0.18 + 0.1 * Math.sin(now / 90_000);
   const all = [
-    { id: 'cam-1', edge_id: 'e1', name: 'Truck bay — loading chute', kind: 'upload', has_rtsp_url: false, video_id: 'vid-1', fps_sample: 5, enabled: true, status: 'ok', status_detail: null, status_at: iso(now - 2000),
-      engine: 'onnxruntime-cpu', latency_ms: 41, bench_fps: 19.6, fps: 5, model_state: 'ready', model_version: 'v3',
+    { id: 'cam-1', edge_id: 'e1', name: 'Conveyor Belt C-101 — Vision AI', kind: 'upload', has_rtsp_url: false, video_id: 'vid-1', fps_sample: 20, enabled: true, status: 'ok', status_detail: null, status_at: iso(now - 2000),
+      engine: 'onnxruntime-cpu', latency_ms: 41, bench_fps: 20.0, fps: 20, model_state: 'ready', model_version: 'v3',
       material: { ...materialDefaults, enabled: true, dry_run: false }, material_live: { gate: truck ? 'present' : 'empty', sand_frac: truck ? +sand.toFixed(3) : 0, coverage: truck ? 0.61 : 0.01, frames: truck ? 38 : 0, decisions: decisionsSince(now - DAY).length, last: lastDecision() } },
-    { id: 'cam-2', edge_id: 'e2', name: 'Sorter belt — inspection', kind: 'rtsp', has_rtsp_url: true, video_id: null, fps_sample: 10, enabled: true, status: 'ok', status_detail: null, status_at: iso(now - 1500),
+    { id: 'cam-2', edge_id: 'e1', name: 'Batching Yard PTZ — Truck Bay', kind: 'upload', has_rtsp_url: false, video_id: 'vid-2', fps_sample: 20, enabled: true, status: 'ok', status_detail: null, status_at: iso(now - 1500),
+      engine: 'onnxruntime-cpu', latency_ms: 33, bench_fps: 24.1, fps: 20, model_state: 'ready', model_version: 'v3', material: null },
+    { id: 'cam-3', edge_id: 'e1', name: 'OT Cabinet & Mixer Bay — Thermal', kind: 'upload', has_rtsp_url: false, video_id: 'vid-3', fps_sample: 20, enabled: true, status: 'ok', status_detail: null, status_at: iso(now - 1800),
+      engine: 'onnxruntime-cpu', latency_ms: 28, bench_fps: 25.0, fps: 20, model_state: 'ready', model_version: 'v3', material: null },
+    { id: 'cam-4', edge_id: 'e2', name: 'Sorter belt — inspection', kind: 'rtsp', has_rtsp_url: true, video_id: null, fps_sample: 10, enabled: true, status: 'ok', status_detail: null, status_at: iso(now - 1500),
       engine: 'onnxruntime-cpu', latency_ms: 33, bench_fps: 24.1, fps: 10, model_state: 'ready', model_version: 'v3', material: null },
-    { id: 'cam-3', edge_id: 'e2', name: 'Stockpile overview', kind: 'rtsp', has_rtsp_url: true, video_id: null, fps_sample: 2, enabled: true, status: 'error', status_detail: 'RTSP 401 — camera password changed', status_at: iso(now - 40 * MIN), model_state: 'none', material: null },
   ];
   return all.filter((c) => c.edge_id === edgeId);
 }

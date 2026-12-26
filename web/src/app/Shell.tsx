@@ -23,8 +23,10 @@ import { Drawer } from '../ui/Drawer';
 import { Menu } from '../ui/Popover';
 import { AlarmCard } from '../features/alarms/AlarmRow';
 import { summarizeAlarms } from './alarmSummary';
-import { applyTheme, readThemePref, writeThemePref, type ThemePref } from '../theme/theme';
-import { readMotionPref, setMotionPref } from '../theme/motion';
+import { applyTheme, readThemePref, type ThemePref } from '../theme/theme';
+import { switchTheme, useMotionOk } from '../shared/motion';
+import { DUR, EASE, SPRING, readMotionPref, setMotionPref } from '../theme/motion';
+import { AnimatePresence, motion } from 'motion/react';
 import { signOut, useRole } from './session';
 import { live } from '../lib/live';
 import { reconnectWS } from '../lib/ws';
@@ -52,9 +54,11 @@ function useEscape(open: boolean, close: () => void) {
 
 /** `?` overlay — the keyboard-shortcuts help panel. */
 function ShortcutOverlay({ onClose }: { onClose: () => void }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const th = i18n.language.startsWith('th');
   const rows: [string, string][] = [
-    ['Ctrl K', t('shortcuts.palette')],
+    ['Ctrl K / /', t('shortcuts.palette')],
+    ['1 – 6', th ? 'สลับหน้าหลัก (3D Twin · ภาพรวม · อลาร์ม · เทรนด์ · สั่งงาน · ส่งกะ)' : 'Switch shift views (Twin · Overview · Alarms · Trends · Commands · Handovers)'],
     ['↑ ↓', t('shortcuts.nav')],
     ['Enter', t('shortcuts.select')],
     ['Esc', t('shortcuts.close')],
@@ -62,14 +66,14 @@ function ShortcutOverlay({ onClose }: { onClose: () => void }) {
   ];
   return (
     <div className="fixed inset-0 z-50 grid place-items-center bg-black/45" onClick={onClose} role="dialog" aria-modal="true" aria-label={t('shortcuts.title')}>
-      <div className="w-[380px] rounded-panel bg-paper p-4 shadow-flyout" onClick={(e) => e.stopPropagation()}>
+      <div className="w-[380px] rounded-[10px] border border-line bg-paper/95 p-4 backdrop-blur-md shadow-[var(--shadow-glass)]" onClick={(e) => e.stopPropagation()}>
         <div className="mb-3 flex items-center justify-between gap-2">
           <h2 className="text-[15px] font-semibold">{t('shortcuts.title')}</h2>
           <button
             type="button"
             onClick={onClose}
             aria-label={t('common.close')}
-            className="grid h-8 w-8 place-items-center rounded text-ink-68 hover:bg-subtle hover:text-ink focus-visible:outline-2 focus-visible:outline-blue"
+            className="grid h-8 w-8 place-items-center rounded-[6px] text-ink-68 hover:bg-subtle hover:text-ink focus-visible:outline-2 focus-visible:outline-blue"
           >
             <DdIcon name="cancel" size={14} />
           </button>
@@ -78,7 +82,7 @@ function ShortcutOverlay({ onClose }: { onClose: () => void }) {
           {rows.map(([k, d]) => (
             <div key={k} className="flex items-center justify-between text-[13px]">
               <dt className="text-ink-68">{d}</dt>
-              <dd><kbd className="rounded border border-line bg-subtle px-1.5 py-0.5 font-mono text-[11px] font-semibold">{k}</kbd></dd>
+              <dd><kbd className="rounded-[5px] border border-line-hard bg-subtle px-1.5 py-0.5 font-mono text-[11px] font-semibold text-ink shadow-[0_1px_0_var(--color-line-hard)]">{k}</kbd></dd>
             </div>
           ))}
         </dl>
@@ -95,19 +99,44 @@ function ShortcutOverlay({ onClose }: { onClose: () => void }) {
 function LivePill() {
   const { t } = useTranslation();
   const ws = useStore(() => live.ws);
+  const motionOk = useMotionOk();
   const label = ws === 'open' ? t('shell.live')
     : ws === 'auth_expired' ? t('shell.sessionExpired')
     : ws === 'closed' ? t('shell.offline') : t('shell.reconnecting');
   return (
     /* .live-pill + data-ws are the UAT hook and drive the tinted not-live styles (index.css). */
-    <span
-      className="live-pill flex h-6 shrink-0 items-center gap-1.5 rounded border border-rail-line bg-rail-hover px-2 text-[11px] font-semibold text-white/80"
+    <motion.span
+      layout={motionOk}
+      transition={motionOk ? SPRING.snappy : { duration: 0 }}
+      className="live-pill flex h-6 shrink-0 items-center gap-1.5 rounded-full bg-transparent px-2.5 text-[11.5px] font-semibold text-[var(--color-chrome-ink)] sm:rounded-l-none sm:border-l sm:border-[var(--color-chrome-line)]"
       data-ws={ws} role="status" aria-live="polite" aria-label={label} title={label}
     >
-      <span className="livedot" data-ws={ws} aria-hidden />
+      <span className="relative inline-flex items-center justify-center">
+        {ws === 'open' && motionOk && (
+          <motion.span
+            aria-hidden
+            className="pointer-events-none absolute inset-0 rounded-full bg-[var(--color-ok)]/40"
+            initial={{ scale: 1, opacity: 0.55 }}
+            animate={{ scale: [1, 2.2, 2.2], opacity: [0.55, 0, 0] }}
+            transition={{ duration: 2.4, times: [0, 0.45, 1], repeat: Infinity, ease: 'easeOut' }}
+          />
+        )}
+        <span className="livedot relative" data-ws={ws} aria-hidden />
+      </span>
       {/* phones keep the tinted dot; the word needs ≥sm room */}
-      <span className="hidden max-w-[9rem] truncate sm:inline">{label}</span>
-    </span>
+      <AnimatePresence mode="popLayout" initial={false}>
+        <motion.span
+          key={ws}
+          initial={motionOk ? { opacity: 0, y: -3 } : false}
+          animate={{ opacity: 1, y: 0 }}
+          exit={motionOk ? { opacity: 0, y: 3 } : { opacity: 0, transition: { duration: 0 } }}
+          transition={motionOk ? { duration: DUR.fast, ease: EASE.standard } : { duration: 0 }}
+          className="hidden max-w-[9rem] truncate sm:inline"
+        >
+          {label}
+        </motion.span>
+      </AnimatePresence>
+    </motion.span>
   );
 }
 
@@ -118,7 +147,7 @@ function TopClock() {
   const d = new Date(now);
   return (
     <time
-      className="top-clock hidden font-mono text-[12px] font-semibold text-white/80 sm:block"
+      className="top-clock hidden pl-2.5 pr-2 font-mono text-[12px] font-medium tabular-nums text-[var(--color-chrome-ink)] sm:block"
       dateTime={d.toISOString()} title={`${t('ui.clock')} ${d.toLocaleString(i18n.language)}`}
     >
       {d.toLocaleTimeString(i18n.language, { hour: '2-digit', minute: '2-digit', hour12: false })}
@@ -147,7 +176,7 @@ function AlarmSummaryChip() {
     <>
       <button
         type="button" aria-haspopup="dialog" aria-expanded={drawer} onClick={() => setDrawer(true)}
-        className="alarm-chip flex h-10 shrink-0 md:h-6 items-stretch overflow-hidden rounded text-[11px] font-bold ring-1 ring-white/15 hover:ring-white/40 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-white"
+        className="alarm-chip flex h-10 shrink-0 md:h-6 items-stretch overflow-hidden rounded-[6px] text-[11.5px] font-bold ring-1 ring-[var(--color-chrome-line)] hover:ring-[var(--color-line-strong)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--color-focus-dark)]"
         aria-label={t('shell.alarmSummary', { crit: sum.critical, warn: sum.warning })}
       >
         {sum.critical > 0 && (
@@ -193,7 +222,7 @@ function ThemeMenu() {
     mq.addEventListener('change', h);
     return () => mq.removeEventListener('change', h);
   }, [pref]);
-  const choose = (p: ThemePref) => { writeThemePref(p); applyTheme(p); setPref(p); };
+  const choose = (p: ThemePref) => { switchTheme(p); setPref(p); };
   const icon = pref === 'light' ? 'sun' : pref === 'dark' ? 'moon' : 'theme-system';
   return (
     <Menu.Root>
@@ -269,7 +298,7 @@ function NotifyBell() {
       >
         <DdIcon name="bell" size={17} />
         {unread > 0 && (
-          <span className="absolute -right-0.5 -top-0.5 grid min-w-4 place-items-center rounded-full bg-blue px-1 text-[9px] font-bold text-white">
+          <span className="absolute -right-0.5 -top-0.5 grid min-w-4 place-items-center rounded-full bg-blue px-1 text-[9px] font-bold text-on-accent">
             {unread > 9 ? '9+' : unread}
           </span>
         )}
@@ -277,7 +306,7 @@ function NotifyBell() {
       {open && (
         <>
           <button className="fixed inset-0 z-40 cursor-default" onClick={() => setOpen(false)} aria-hidden />
-          <div className="absolute right-0 top-10 z-50 w-[340px] overflow-hidden rounded-md border border-line bg-paper text-ink shadow-pop">
+          <div className="absolute right-0 top-10 z-50 w-[340px] overflow-hidden rounded-[10px] border border-line bg-paper/95 text-ink backdrop-blur-md shadow-[var(--shadow-glass)]">
             <div className="border-b border-line px-3 py-2 text-[12px] font-semibold">
               {t('nav.activity')}
             </div>
@@ -330,20 +359,20 @@ function UserMenu() {
     <div className="relative">
       {/* The hit area is the full TOP_BTN box; the 24px avatar disc sits inside it. */}
       <button
-        className="user-btn group/user grid h-10 w-10 shrink-0 place-items-center rounded md:h-7 md:w-7"
+        className="user-btn group/user grid h-10 w-10 shrink-0 place-items-center rounded-[6px] md:h-7 md:w-7"
         onClick={() => setOpen((o) => !o)}
         aria-label={`${t('ui.userMenu')}: ${t('roles.' + role, { defaultValue: role })}`}
         title={`${t('ui.userMenu')}: ${t('roles.' + role, { defaultValue: role })}`}
         aria-expanded={open} aria-haspopup="dialog"
       >
-        <span className="grid h-6 w-6 place-items-center rounded-full bg-white/10 text-white/80 group-hover/user:bg-white/15">
+        <span className="grid h-6 w-6 place-items-center rounded-full bg-[var(--color-chrome-surface)] text-[var(--color-chrome-ink-2)] group-hover/user:bg-[var(--color-chrome-hover)] group-hover/user:text-[var(--color-chrome-ink)]">
           <DdIcon name="user" size={16} />
         </span>
       </button>
       {open && (
         <>
           <button className="fixed inset-0 z-40 cursor-default" onClick={() => setOpen(false)} aria-hidden tabIndex={-1} />
-          <div className="absolute right-0 top-10 z-50 w-52 overflow-hidden rounded-md border border-line bg-paper py-1 text-ink shadow-pop">
+          <div className="absolute right-0 top-10 z-50 w-52 overflow-hidden rounded-[10px] border border-line bg-paper/95 py-1 text-ink backdrop-blur-md shadow-[var(--shadow-glass)]">
             <div className="border-b border-line px-3 py-2">
               <div className="overline">{t('roles.' + role, { defaultValue: role })}</div>
             </div>
@@ -409,7 +438,7 @@ function AlarmBanner() {
       >
         <span aria-hidden className="shrink-0 text-[10px]">▲</span>
         <span className="min-w-0">{t('shell.criticalActive', { count: critical.length, what: latest.rule || latest.tag })}</span>
-        <span className={`ml-auto shrink-0 whitespace-nowrap font-normal ${unacked.length ? 'text-white/85' : 'text-[var(--color-danger)]'}`}>
+        <span className={`ml-auto shrink-0 whitespace-nowrap font-normal ${unacked.length ? 'text-white' : 'text-[var(--color-danger)]'}`}>
           {active.length} {t('alarms.active').toLowerCase()}
         </span>
       </NavLink>
@@ -426,15 +455,15 @@ function NavItemLink({ item, onNavigate }: { item: NavItem; onNavigate: () => vo
     <NavLink
       to={item.to} onClick={onNavigate}
       className={({ isActive }) =>
-        `mx-1 flex min-h-11 items-center gap-2.5 rounded px-2.5 py-2 text-[13px] ${
-          isActive ? 'bg-white/10 font-semibold text-white shadow-[inset_3px_0_0_var(--color-blue-nav)]' : 'text-nav-dim hover:bg-nav-hover hover:text-white'
+        `mx-1 flex min-h-11 items-center gap-2.5 rounded-[6px] px-2.5 py-2 text-[13px] ${
+          isActive ? 'bg-[var(--color-chrome-active-bg)] font-semibold text-[var(--color-chrome-active-ink)] shadow-[inset_3px_0_0_var(--color-blue-nav)]' : 'text-[var(--color-chrome-ink-2)] hover:bg-[var(--color-chrome-hover)] hover:text-[var(--color-chrome-ink)]'
         }`
       }
     >
       <DdIcon name={item.icon} size={14} />
       <span className="min-w-0 flex-1 truncate">{t(item.key)}</span>
       {item.adminOnly && (
-        <span className="shrink-0 rounded border border-white/15 bg-white/[0.06] px-1 py-px text-[9px] font-semibold text-white/65">{t('nav.apm')}</span>
+        <span className="shrink-0 rounded border border-[var(--color-chrome-line)] bg-[var(--color-chrome-surface)] px-1 py-px text-[10px] font-semibold text-[var(--color-chrome-ink-2)]">{t('nav.apm')}</span>
       )}
     </NavLink>
   );
@@ -446,7 +475,7 @@ function DrawerGroup({ group, active, onNavigate }: { group: NavGroup; active: b
   const { t } = useTranslation();
   return (
     <div>
-      <div className={`flex h-[31px] items-center gap-2.5 px-2.5 text-[13px] leading-tight ${active ? 'text-white' : 'text-nav-dim'}`}>
+      <div className={`flex h-[31px] items-center gap-2.5 px-2.5 text-[13px] leading-tight ${active ? 'text-[var(--color-chrome-ink)]' : 'text-[var(--color-chrome-ink-2)]'}`}>
         <DdIcon name={group.icon} size={15} />
         <span className="rail-label truncate font-semibold">{t(group.group)}</span>
       </div>
@@ -470,17 +499,17 @@ function FlyoutItem({ item, onNavigate }: { item: NavItem; onNavigate: () => voi
       className={({ isActive }) =>
         `group/item -ml-px flex h-[30px] items-center gap-1.5 border-l pl-3.5 pr-2 text-[14px] outline-none motion-safe:transition-colors motion-safe:duration-150 ${
           isActive
-            ? 'border-white font-semibold text-white'
-            : 'border-transparent text-white/70 hover:border-white hover:bg-white/[0.06] hover:text-nav-flyout-hi focus-visible:border-white focus-visible:bg-white/[0.06] focus-visible:text-nav-flyout-hi'
+            ? 'border-[var(--color-blue-nav)] font-semibold text-[var(--color-chrome-active-ink)]'
+            : 'border-transparent text-[var(--color-chrome-ink-2)] hover:border-[var(--color-blue-nav)] hover:bg-[var(--color-chrome-hover)] hover:text-[var(--color-nav-flyout-hi)] focus-visible:border-[var(--color-blue-nav)] focus-visible:bg-[var(--color-chrome-hover)] focus-visible:text-[var(--color-nav-flyout-hi)]'
         }`
       }
     >
       <span className="truncate">{t(item.key)}</span>
       {item.adminOnly && (
-        <span className="shrink-0 rounded border border-white/15 bg-white/[0.06] px-1 py-px text-[9px] font-semibold text-white/65">{t('nav.apm')}</span>
+        <span className="shrink-0 rounded border border-[var(--color-chrome-line)] bg-[var(--color-chrome-surface)] px-1 py-px text-[10px] font-semibold text-[var(--color-chrome-ink-2)]">{t('nav.apm')}</span>
       )}
       {item.badge === 'new' && (
-        <span className="text-[9px] font-bold uppercase tracking-wider text-nav-badge">{t('nav.newBadge')}</span>
+        <span className="text-[10px] font-bold uppercase tracking-wider text-nav-badge">{t('nav.newBadge')}</span>
       )}
       <DdIcon
         name="arrow-right" size={11} aria-hidden
@@ -496,7 +525,7 @@ function FlyoutAction({ action, onNavigate }: { action: { to: string; key: strin
   return (
     <Link
       to={action.to} onClick={onNavigate}
-      className="group/act relative -ml-px flex h-[30px] items-center border-l border-transparent pl-3.5 pr-2 text-[14px] text-white/70 outline-none motion-safe:transition-colors hover:bg-white/[0.06] hover:text-nav-flyout-hi focus-visible:bg-white/[0.06] focus-visible:text-nav-flyout-hi"
+      className="group/act relative -ml-px flex h-[30px] items-center border-l border-transparent pl-3.5 pr-2 text-[14px] text-[var(--color-chrome-ink-2)] outline-none motion-safe:transition-colors hover:bg-[var(--color-chrome-hover)] hover:text-[var(--color-nav-flyout-hi)] focus-visible:bg-[var(--color-chrome-hover)] focus-visible:text-[var(--color-nav-flyout-hi)]"
     >
       <DdIcon name="plus" size={11} aria-hidden className="absolute -left-[6px] top-1/2 -translate-y-1/2 bg-flyout py-px text-blue-nav" />
       <span className="truncate">{t(action.key)}</span>
@@ -508,7 +537,7 @@ function FlyoutAction({ action, onNavigate }: { action: { to: string; key: strin
  *  firms up while the pointer is anywhere in the column. */
 function FlyoutColumn({ items, onNavigate, className = '', action }: { items: NavItem[]; onNavigate: () => void; className?: string; action?: { to: string; key: string } }) {
   return (
-    <div className={`group/col min-w-0 border-l border-white/15 motion-safe:transition-colors motion-safe:duration-200 hover:border-white/40 focus-within:border-white/40 ${className}`}>
+    <div className={`group/col min-w-0 border-l border-[var(--color-chrome-line)] motion-safe:transition-colors motion-safe:duration-200 hover:border-[var(--color-line-strong)] focus-within:border-[var(--color-line-strong)] ${className}`}>
       {items.map((i) => <FlyoutItem key={i.to} item={i} onNavigate={onNavigate} />)}
       {action && <FlyoutAction action={action} onNavigate={onNavigate} />}
     </div>
@@ -522,10 +551,10 @@ function FlyoutSection({ sec, onNavigate }: { sec: NavSection; onNavigate: () =>
   return (
     <div className="px-4 pb-2">
       {sec.title && (
-        <p className="flex items-center gap-1.5 pb-1.5 pt-2 text-[13px] font-semibold text-white/90">
+        <p className="flex items-center gap-1.5 pb-1.5 pt-2 text-[13px] font-semibold text-[var(--color-chrome-ink)]">
           {t(sec.title)}
           {sec.badge === 'new' && (
-            <span className="text-[9px] font-bold uppercase tracking-wider text-nav-badge">{t('nav.newBadge')}</span>
+            <span className="text-[10px] font-bold uppercase tracking-wider text-nav-badge">{t('nav.newBadge')}</span>
           )}
         </p>
       )}
@@ -541,14 +570,14 @@ function FlyoutSection({ sec, onNavigate }: { sec: NavSection; onNavigate: () =>
 
 // ── Rail row ─────────────────────────────────────────────────────────────────
 
-const RAIL_ROW = 'flex min-h-[31px] w-full items-center gap-2 px-2.5 py-1 text-left text-[13px] leading-[15px] transition-colors';
-const RAIL_ACTIVE = 'bg-white/10 font-semibold text-white shadow-[inset_3px_0_0_var(--color-blue-nav)]';
-const RAIL_IDLE = 'text-nav-dim hover:bg-nav-hover hover:text-white';
+const RAIL_ROW = 'relative flex min-h-[32px] w-full items-center gap-2 rounded-[6px] px-2.5 py-1 text-left text-[13px] leading-[16px] transition-colors';
+const RAIL_ACTIVE = 'bg-[var(--color-chrome-active-bg)] font-semibold text-[var(--color-chrome-active-ink)]';
+const RAIL_IDLE = 'text-[var(--color-chrome-ink-2)] hover:bg-[var(--color-chrome-hover)] hover:text-[var(--color-chrome-ink)]';
 const HOVER_MS = 120;
-const FOOT_LINK = 'flex flex-1 flex-col items-center gap-0.5 rounded py-1 text-white/55 hover:bg-white/5 hover:text-white';
+const FOOT_LINK = 'flex flex-1 flex-col items-center gap-0.5 rounded-[6px] py-1 text-[var(--color-chrome-ink-2)] hover:bg-[var(--color-chrome-hover)] hover:text-[var(--color-chrome-ink)]';
 /* Topbar icon buttons: 40×40 below md (the bar's full height, so a thumb
    has a real target), 28×28 on desktop where a pointer is precise. */
-const TOP_BTN = 'grid h-10 w-10 shrink-0 place-items-center rounded text-white/70 hover:bg-white/10 hover:text-white md:h-7 md:w-7';
+const TOP_BTN = 'grid h-10 w-10 shrink-0 place-items-center rounded-[6px] text-[var(--color-chrome-ink-2)] hover:bg-[var(--color-chrome-hover)] hover:text-[var(--color-chrome-ink)] md:h-7 md:w-7';
 
 /** ↑ / ↓ move focus between rail rows (Home / End jump to the ends); Tab
  *  still walks them in order. */
@@ -571,6 +600,7 @@ function SideRow({ group, active, openId, setOpenId }: {
   setOpenId: React.Dispatch<React.SetStateAction<string | null>>;
 }) {
   const { t, i18n } = useTranslation();
+  const motionOk = useMotionOk();
   const open = openId === group.group;
   const sections = group.sections ?? [{ items: group.items, action: group.action }];
   const flat = !group.sections && group.items.length >= 4;
@@ -644,10 +674,19 @@ function SideRow({ group, active, openId, setOpenId }: {
     const top = Math.max(8, Math.min(anchor.y, window.innerHeight - el.offsetHeight - 8));
     el.style.top = `${top}px`;
   }, [open, anchor]);
+  const activeBar = active ? (
+    <motion.span
+      layoutId={motionOk ? 'rail-active-bar' : undefined}
+      aria-hidden
+      transition={motionOk ? SPRING.snappy : { duration: 0 }}
+      className="pointer-events-none absolute inset-y-1 left-0 w-[3px] rounded-r-full bg-[var(--color-blue-nav)]"
+    />
+  ) : null;
   if (group.items.length === 1) {
     const only = group.items[0];
     return (
       <NavLink to={only.to} end={only.to === '/'} data-rail-row title={t(group.group)} className={`${RAIL_ROW} ${active ? RAIL_ACTIVE : RAIL_IDLE}`} aria-current={active ? 'page' : undefined}>
+        {activeBar}
         <DdIcon name={group.icon} size={15} />
         <span className="rail-label rail-text line-clamp-2 min-w-0 tracking-[-0.02em]">{t(group.group)}</span>
       </NavLink>
@@ -659,13 +698,14 @@ function SideRow({ group, active, openId, setOpenId }: {
         ref={btnRef}
         data-rail-row
         title={t(group.group)}
-        className={`${RAIL_ROW} ${open ? `relative z-[51] bg-flyout text-white${active ? ' font-semibold shadow-[inset_3px_0_0_var(--color-blue-nav)]' : ''}` : active ? RAIL_ACTIVE : RAIL_IDLE}`}
+        className={`${RAIL_ROW} ${open ? `relative z-[51] bg-flyout text-[var(--color-chrome-ink)]${active ? ' font-semibold' : ''}` : active ? RAIL_ACTIVE : RAIL_IDLE}`}
         /* The inset bar marks the group of the current page — "where am I" at a glance. */
         aria-current={active ? 'true' : undefined}
         aria-expanded={open}
         aria-haspopup="true"
         onClick={onClick}
       >
+        {activeBar}
         <DdIcon name={group.icon} size={15} />
         {/* Wrap at word boundaries (max 2 lines) instead of ellipsis; the
             tight tracking lets the longest single word ("Infrastructure")
@@ -679,7 +719,7 @@ function SideRow({ group, active, openId, setOpenId }: {
         /* Flush against the row (no gap) and the same colour as the open row,
            so row + panel read as one connected tab. */
         <div ref={panelRef} className="fixed z-50" style={{ left: anchor.x, top: anchor.y }}>
-          <div className="flyout-in w-[400px] rounded-r-md border border-l-0 border-white/10 bg-flyout pb-2 shadow-flyout">
+          <div className="flyout-in ml-1 w-[400px] rounded-[10px] border border-[var(--color-chrome-line)] bg-flyout/95 pb-2 backdrop-blur-md shadow-[var(--shadow-flyout)]">
             {/* The group title is larger than the rail label so the panel
                 reads as its own surface. */}
             {/* The title links to the group's own landing page: it lights up
@@ -687,7 +727,7 @@ function SideRow({ group, active, openId, setOpenId }: {
             <div className="px-2 pt-2">
               <NavLink
                 to={group.href ?? group.items[0]?.to ?? '/'} onClick={() => setOpenId(null)}
-                className="group/title flex h-9 items-center gap-2 rounded px-2 text-[17px] font-bold leading-6 text-white outline-none motion-safe:transition-colors hover:bg-nav-action focus-visible:bg-nav-action"
+                className="group/title flex h-9 items-center gap-2 rounded-[6px] px-2 text-[17px] font-bold leading-6 text-[var(--color-chrome-ink)] outline-none motion-safe:transition-colors hover:bg-nav-action focus-visible:bg-nav-action"
               >
                 {t(group.group)}
                 <DdIcon name="arrow-right" size={15} className="opacity-0 motion-safe:transition-opacity group-hover/title:opacity-100 group-focus-visible/title:opacity-100" />
@@ -695,7 +735,7 @@ function SideRow({ group, active, openId, setOpenId }: {
               {/* What the group is for, in one line — new users meet
                   "Connectivity" or "Platform tools" without a manual. */}
               {i18n.exists(`navDesc.${group.group.replace(/^nav\./, '')}`) && (
-                <p className="mt-1 px-2 pb-1 text-[12px] leading-4 text-white/65">{t(`navDesc.${group.group.replace(/^nav\./, '')}`)}</p>
+                <p className="mt-1 px-2 pb-1 text-[12px] leading-4 text-[var(--color-chrome-ink-2)]">{t(`navDesc.${group.group.replace(/^nav\./, '')}`)}</p>
               )}
             </div>
             {flat ? (
@@ -720,8 +760,10 @@ function SideRow({ group, active, openId, setOpenId }: {
 
 export function Shell() {
   const { t } = useTranslation();
+  const motionOk = useMotionOk();
   const showAdmin = useOperateAnyOrg();
   const { pathname } = useLocation();
+  const navigate = useNavigate();
   const [openId, setOpenId] = useState<string | null>(null);
   const [helpOpen, setHelpOpen] = useState(false);
   const [navOpenPath, setNavOpenPath] = useState<string | null>(null);
@@ -735,6 +777,11 @@ export function Shell() {
   const drawerRef = useRef<HTMLElement>(null);
   // Rail: 200 px with labels, or 56 px icons — remembered per browser.
   const [collapsed, setCollapsed] = useState(() => { try { return localStorage.getItem('wds.rail') === 'collapsed'; } catch { return false; } });
+  // Sync --rail-w on :root so portalled surfaces (e.g. StartHere) align beside the rail.
+  useLayoutEffect(() => {
+    document.documentElement.style.setProperty('--rail-w', collapsed ? '56px' : '200px');
+    return () => { document.documentElement.style.removeProperty('--rail-w'); };
+  }, [collapsed]);
   const toggleRail = () => setCollapsed((c) => {
     try { localStorage.setItem('wds.rail', c ? 'expanded' : 'collapsed'); } catch { /* session-only */ }
     return !c;
@@ -745,15 +792,42 @@ export function Shell() {
   const { orgId } = useAdminOrg();
   useEffect(() => { if (orgId) void loadOrgPolicy(orgId); }, [orgId]);
 
-  // `?` opens the shortcut overlay; Esc closes overlays and the drawer.
+  // 8-hour shift keyboard shortcuts (0 ms navigation, safely gated off text inputs):
+  // `?` opens shortcuts help, `/` opens palette, `1–6` switch core shift views, Esc closes overlays.
   useEffect(() => {
+    const SHIFT_ROUTES: Record<string, string> = {
+      '1': '/',
+      '2': '/overview',
+      '3': '/alarms',
+      '4': '/trends',
+      '5': '/commands',
+      '6': '/production/handovers',
+    };
+    const isEditable = (el: EventTarget | null) =>
+      el instanceof HTMLInputElement
+      || el instanceof HTMLTextAreaElement
+      || el instanceof HTMLSelectElement
+      || (el instanceof HTMLElement && el.isContentEditable);
     const h = (e: KeyboardEvent) => {
-      if (e.key === '?' && !(e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement)) setHelpOpen(true);
-      if (e.key === 'Escape') { setHelpOpen(false); setNavOpenPath(null); setOpenId(null); }
+      if (e.key === 'Escape') { setHelpOpen(false); setNavOpenPath(null); setOpenId(null); return; }
+      if (e.ctrlKey || e.metaKey || e.altKey || isEditable(e.target)) return;
+      if (e.key === '?') { setHelpOpen(true); return; }
+      if (e.key === '/') {
+        e.preventDefault();
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true }));
+        return;
+      }
+      const route = SHIFT_ROUTES[e.key];
+      if (route) {
+        e.preventDefault();
+        setHelpOpen(false);
+        setOpenId(null);
+        navigate(route);
+      }
     };
     window.addEventListener('keydown', h);
     return () => window.removeEventListener('keydown', h);
-  }, []);
+  }, [navigate]);
 
   // Focus the drawer on open; close it on route change (back/forward).
   // On close, focus goes back to the More tab instead of falling to <body>.
@@ -780,14 +854,19 @@ export function Shell() {
           collapsed): wordmark, Plant / Engineering clusters with labels,
           Platform and Admin below a rule, footer shortcuts. Below md it
           becomes a slide-over drawer. */}
-      <nav data-collapsed={collapsed} className="side-nav chrome fixed bottom-0 left-0 top-0 z-30 hidden w-[var(--rail-w)] flex-col bg-rail pl-1.5 transition-[width] duration-200 md:flex" aria-label={t('ui.mainNav')}>
-        <NavLink to="/" className="flex h-14 items-center gap-2 px-1.5 text-white">
-          <span className="brand-mark" style={{ width: 28, height: 28 }}>
+      <nav data-collapsed={collapsed} className="side-nav chrome fixed bottom-0 left-0 top-0 z-30 hidden w-[var(--rail-w)] flex-col border-r border-[var(--color-chrome-line)] bg-rail px-1.5 transition-[width] duration-200 md:flex" aria-label={t('ui.mainNav')}>
+        <NavLink to="/" className="flex h-14 items-center gap-2 px-1.5 text-[var(--color-chrome-ink)]">
+          <motion.span
+            className="brand-mark"
+            style={{ width: 28, height: 28 }}
+            whileHover={motionOk ? { rotate: -6, scale: 1.06 } : undefined}
+            transition={motionOk ? SPRING.snappy : { duration: 0 }}
+          >
             <img src="/logo-192.png" alt="" />
-          </span>
+          </motion.span>
           <span className="rail-hide flex flex-col gap-0.5 leading-none">
             <span className="text-[13px] font-bold tracking-tight">vissointan</span>
-            <span className="overline !text-[10px] !text-white/55">{t('shell.product')}</span>
+            <span className="overline !text-[10.5px] !text-[var(--color-chrome-ink-3)]">{t('shell.product')}</span>
           </span>
         </NavLink>
         <div className="flex flex-1 flex-col gap-0.5 overflow-y-auto pb-2" onKeyDown={railArrows}>
@@ -797,15 +876,15 @@ export function Shell() {
             return (
               <Fragment key={g.group}>
                 {starts && (label
-                  ? <p className="rail-cluster overline px-2.5 pb-1 pt-3 !text-white/55" aria-hidden>{t(label)}</p>
-                  : <hr className="mx-2.5 my-2 border-0 border-t border-white/12" aria-hidden />)}
+                  ? <p className="rail-cluster overline px-2.5 pb-1 pt-3 !text-[var(--color-chrome-ink-3)]" aria-hidden>{t(label)}</p>
+                  : <hr className="mx-2 my-2 border-0 border-t border-[var(--color-chrome-line)]" aria-hidden />)}
                 <SideRow group={g} active={current === g.group} openId={openId} setOpenId={setOpenId} />
               </Fragment>
             );
           })}
         </div>
         <button type="button" data-rail-btn onClick={toggleRail} aria-pressed={collapsed}
-          className="mx-1 mb-1 flex h-8 items-center gap-2 rounded px-2 text-[12px] text-white/65 hover:bg-white/5 hover:text-white"
+          className="mb-1 flex h-8 items-center gap-2 rounded-[6px] px-2.5 text-[12px] text-[var(--color-chrome-ink-2)] hover:bg-[var(--color-chrome-hover)] hover:text-[var(--color-chrome-ink)]"
           aria-label={collapsed ? t('shell.railExpand') : t('shell.railCollapse')} title={collapsed ? t('shell.railExpand') : t('shell.railCollapse')}>
           <DdIcon name={collapsed ? 'rail-expand' : 'rail-collapse'} size={15} aria-hidden />
           <span className="rail-text">{t('shell.railCollapse')}</span>
@@ -814,20 +893,20 @@ export function Shell() {
         {/* Footer — invite / health / help. The visible word is the
             accessible name (WCAG 2.5.3); the title carries the longer form.
             Invite follows the same gate as the Admin group. */}
-        <div className="rail-foot flex items-stretch border-t border-white/10 px-1 py-1.5">
+        <div className="rail-foot flex items-stretch border-t border-[var(--color-chrome-line)] py-1.5">
           {showAdmin && (
             <NavLink to="/admin/users" className={FOOT_LINK} title={t('nav.adminUsers')}>
               <DdIcon name="users" size={15} aria-hidden />
-              <span className="rail-text text-[10px] font-medium">{t('nav.invite')}</span>
+              <span className="rail-text text-[11px] font-medium">{t('nav.invite')}</span>
             </NavLink>
           )}
           <NavLink to="/connect/health" className={FOOT_LINK} title={t('nav.health')}>
             <DdIcon name="heartbeat" size={15} aria-hidden />
-            <span className="rail-text text-[10px] font-medium">{t('nav.healthShort')}</span>
+            <span className="rail-text text-[11px] font-medium">{t('nav.healthShort')}</span>
           </NavLink>
           <NavLink to="/guide" className={FOOT_LINK} title={t('manual.open')}>
             <DdIcon name="help" size={15} aria-hidden />
-            <span className="rail-text text-[10px] font-medium">{t('nav.help')}</span>
+            <span className="rail-text text-[11px] font-medium">{t('nav.help')}</span>
           </NavLink>
         </div>
       </nav>
@@ -845,19 +924,19 @@ export function Shell() {
         tabIndex={-1}
         inert={!navOpen}
         aria-label={t('ui.mainNav')}
-        className={`chrome fixed inset-y-0 left-0 z-50 flex w-64 flex-col bg-rail px-1.5 outline-none transition-transform duration-200 ease-out md:hidden ${navOpen ? 'translate-x-0' : '-translate-x-full'}`}
+        className={`chrome fixed inset-y-0 left-0 z-50 flex w-64 flex-col border-r border-[var(--color-chrome-line)] bg-rail px-1.5 outline-none transition-transform duration-200 ease-out md:hidden ${navOpen ? 'translate-x-0' : '-translate-x-full'}`}
       >
-        <div className="flex h-16 items-center gap-2 px-1.5 text-white">
+        <div className="flex h-16 items-center gap-2 px-1.5 text-[var(--color-chrome-ink)]">
           <span className="brand-mark" style={{ width: 30, height: 30 }}>
             <img src="/logo-192.png" alt="" />
           </span>
-          {/* Same tagline treatment as the desktop rail (5.6:1, 10px). */}
+          {/* Same tagline treatment as the desktop rail */}
           <span className="flex flex-col gap-0.5 leading-none">
             <span className="text-[13px] font-bold tracking-tight">vissointan</span>
-            <span className="overline !text-[10px] !text-white/55">{t('shell.product')}</span>
+            <span className="overline !text-[10.5px] !text-[var(--color-chrome-ink-3)]">{t('shell.product')}</span>
           </span>
           <button
-            className="ml-auto grid h-11 w-11 place-items-center rounded text-white/60 hover:bg-white/10 hover:text-white focus-visible:outline-2 focus-visible:outline-white"
+            className="ml-auto grid h-11 w-11 place-items-center rounded text-[var(--color-chrome-ink-2)] hover:bg-[var(--color-chrome-hover)] hover:text-[var(--color-chrome-ink)] focus-visible:outline-2 focus-visible:outline-[var(--color-focus-dark)]"
             aria-label={t('common.close')}
             onClick={() => setNavOpen(false)}
           >
@@ -871,8 +950,8 @@ export function Shell() {
             return (
               <Fragment key={g.group}>
                 {starts && (label
-                  ? <p className="overline px-2.5 pb-1 pt-2.5 !text-white/55" aria-hidden>{t(label)}</p>
-                  : i > 0 && <hr className="mx-2.5 my-1.5 border-0 border-t border-white/15" aria-hidden />)}
+                  ? <p className="overline px-2.5 pb-1 pt-2.5 !text-[var(--color-chrome-ink-3)]" aria-hidden>{t(label)}</p>
+                  : i > 0 && <hr className="mx-2.5 my-1.5 border-0 border-t border-[var(--color-chrome-line)]" aria-hidden />)}
                 <DrawerGroup group={g} active={current === g.group} onNavigate={() => setNavOpen(false)} />
               </Fragment>
             );
@@ -880,29 +959,31 @@ export function Shell() {
         </div>
       </aside>
 
-      {/* Top bar — 36px dark, starting after the sidebar (measured); a
-          hamburger replaces the rail below md. */}
-      {/* Phones open the drawer from the bottom bar's More tab (thumb reach),
-          so the topbar carries no second hamburger. While the drawer is open
-          everything behind it is inert, keeping Tab inside the drawer. */}
-      <header inert={navOpen} className="topbar chrome fixed left-0 right-0 top-0 z-20 flex h-10 items-center gap-1 bg-topbar pl-3 pr-1 transition-[left] duration-200 md:left-[var(--rail-w)] md:gap-2 md:pr-3">
+      {/* Top bar — 40px World 1 matte studio bar, starting after the sidebar */}
+      <header inert={navOpen} className="topbar chrome fixed left-0 right-0 top-0 z-20 flex h-10 items-center gap-1 border-b border-[var(--color-chrome-line)] bg-[color-mix(in_srgb,var(--color-topbar)_94%,transparent)] pl-3 pr-1 backdrop-blur-md transition-[left] duration-200 md:left-[var(--rail-w)] md:gap-2 md:pr-3">
         <button
-          className="mx-auto hidden h-6 w-[600px] max-w-[45%] items-center gap-2 rounded bg-white/[0.08] px-2 text-[12px] text-white/80 shadow-dark-btn transition-colors hover:bg-white/[0.12] md:flex"
+          className="mx-auto hidden h-7 w-[560px] max-w-[44%] items-center gap-2 rounded-[6px] border border-[var(--color-chrome-line)] bg-[var(--color-chrome-surface)] px-2.5 text-[12px] text-[var(--color-chrome-ink-2)] transition-colors hover:border-[var(--color-line-strong)] hover:bg-[var(--color-chrome-hover)] hover:text-[var(--color-chrome-ink)] md:flex"
           onClick={() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true }))}
         >
           <DdIcon name="search" size={13} /> {t('palette.open')}
-          <kbd className="ml-auto hidden rounded border border-white/20 px-1 text-[10px] lg:inline">Ctrl K</kbd>
+          <kbd className="ml-auto hidden rounded-[4px] border border-[var(--color-chrome-line)] bg-[var(--color-panel)] px-1.5 py-0.5 font-mono text-[10.5px] font-medium text-[var(--color-chrome-ink-2)] lg:inline">Ctrl K</kbd>
         </button>
         <div className="ml-auto flex min-w-0 items-center gap-2 md:ml-0">
           <ScopePicker />
           <ShiftBadge orgId={getScope()?.orgId ?? null} siteId={getScope()?.siteId ?? null} />
           <AlarmSummaryChip />
-          <TopClock />
-          <LivePill />
+          <motion.div
+            layout={motionOk}
+            transition={motionOk ? SPRING.snappy : { duration: 0 }}
+            className="inline-flex h-6 shrink-0 items-center overflow-hidden rounded-full border border-[var(--color-chrome-line)] bg-[var(--color-chrome-surface)]"
+          >
+            <TopClock />
+            <LivePill />
+          </motion.div>
           {enabled('assistant') && isItAdmin(role) && (
             <NavLink
               to="/assistant"
-              className={({ isActive }) => `hidden h-10 w-10 shrink-0 place-items-center rounded hover:bg-white/10 hover:text-white sm:grid md:h-7 md:w-7 ${isActive ? 'bg-white/10 text-white' : 'text-white/70'}`}
+              className={({ isActive }) => `hidden h-10 w-10 shrink-0 place-items-center rounded-[6px] hover:bg-[var(--color-chrome-hover)] hover:text-[var(--color-chrome-ink)] sm:grid md:h-7 md:w-7 ${isActive ? 'bg-[var(--color-chrome-active-bg)] text-[var(--color-chrome-active-ink)]' : 'text-[var(--color-chrome-ink-2)]'}`}
               aria-label={t('shell.assistant')} title={t('shell.assistant')}
             >
               <DdIcon name="ai-search" size={15} />
