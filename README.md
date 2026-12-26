@@ -90,6 +90,8 @@ See [mcp-server/README.md](mcp-server/README.md) for drop-in JSON configs for Cl
 
 ## Documentation
 
+- [docs/USER-GUIDE.md](docs/USER-GUIDE.md) — **คู่มือการใช้งานระบบฉบับสมบูรณ์** (บทบาทผู้ใช้, คีย์ลัด, 3D Twin & Polygon Inspector, 3D Builder, n8n Network Map, Vision AI CCTV, MCP, Troubleshooting)
+- [docs/DESIGN-AND-MAINTENANCE.md](docs/DESIGN-AND-MAINTENANCE.md) — **Design System, Architecture Diagrams & Maintenance Handbook** (รวมงานเก่า–ใหม่, Mermaid diagrams, World 1 tokens, Motion contract, 3D batching, Infra/Sec guardrails และดัชนีเอกสารทั้งหมด)
 - [DEPLOY.md](DEPLOY.md) — Production deployment, upgrade, backup/restore, and rollback guide
 - [docs/PRE-DEPLOY-CHECKLIST.md](docs/PRE-DEPLOY-CHECKLIST.md) — Executive pre-deploy checklist and go/no-go gate
 - [docs/architecture-enterprise.md](docs/architecture-enterprise.md) — 3-process backend split, RabbitMQ topology, Postgres FORCE-RLS

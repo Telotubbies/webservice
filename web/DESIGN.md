@@ -1,4 +1,9 @@
-# vissointan — Landing Design System
+# vissointan — Landing Design System (Archived Reference)
+
+> **Superseded:** เอกสารนี้อธิบายระบบสีรุ่นก่อน (Hex dark-noir `#14141c`) ซึ่งถูกแทนที่ด้วย **World 1 — ISA-101 Soft-Glare Apple Studio Daylight** แล้วทั้งหมด
+> สำหรับ Design System ปัจจุบัน, โทเคนสี/ฟอนต์/แอนิเมชัน, แผนผังสถาปัตยกรรม และคู่มือบำรุงรักษา ให้ดูที่ **[docs/DESIGN-AND-MAINTENANCE.md](../docs/DESIGN-AND-MAINTENANCE.md)** และคู่มือการใช้งานที่ **[docs/USER-GUIDE.md](../docs/USER-GUIDE.md)**
+
+---
 
 Source: runtime-extracted from `https://hex.tech/product/notebooks/` via CDP
 `getComputedStyle` sweep (ref/hex/extract.json, scroll bands). Design *system*
